@@ -5,6 +5,7 @@ package api
 //	POST /api/analytics          [events]  (public: from this site's pages, or AnalyticsOrigins)
 //	GET  /api/analytics/summary  ?from=YYYY-MM-DD&to=YYYY-MM-DD  (signed; default: 30 days)
 //	GET  /api/analytics/heat     ?page=/blog/&layout=phone&from=&to=  (signed): clicks to draw
+//	GET  /api/analytics/requests ?from=&to=  (signed): the request log, errors and probes
 //
 // Pages send with navigator.sendBeacon as text/plain, so the Pages copy can send here with
 // no preflight. Dropped: other origins, bots, the admin's own visits, over 30 requests a
@@ -117,6 +118,19 @@ func (s *server) analyticsSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, sum)
+}
+
+func (s *server) analyticsRequests(w http.ResponseWriter, r *http.Request) {
+	from, to, ok := analyticsRange(w, r)
+	if !ok {
+		return
+	}
+	out, err := s.cfg.Analytics.SummarizeRequests(from, to)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *server) analyticsHeat(w http.ResponseWriter, r *http.Request) {

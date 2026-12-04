@@ -146,8 +146,9 @@ class Analytics {
     // every tap, for the heat map; a link's or button's has its name (k), others none
     const el = (e.target as Element | null)?.closest?.('[data-m], a[href], button');
     const k = el ? keyOf(el, location.origin) : undefined;
-    if (e.detail === 0) {
-      // from the keyboard: no place on the page, so not on the heat map
+    if (e.detail === 0 || (e.clientX === 0 && e.clientY === 0 && e.screenX === 0 && e.screenY === 0)) {
+      // from the keyboard, or a click with no place (some browsers' for a label, assistive
+      // tech): not on the heat map
       if (k) this.#add({ t: 'click', k });
       return;
     }

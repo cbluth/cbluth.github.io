@@ -12,6 +12,7 @@ import type {
   LoginStart,
   PairStart,
   PairStatus,
+  RequestSummary,
   Post,
   Session,
   Settings,
@@ -186,6 +187,9 @@ export const api = {
     /** Totals for the days from through to (default: the last 30). */
     summary: (from?: string, to?: string, signal?: AbortSignal) =>
       call<AnalyticsSummary>('GET', '/analytics/summary?' + range(from, to), { signal }),
+    /** The request log: errors, and what looks like attacks. */
+    requests: (from?: string, to?: string, signal?: AbortSignal) =>
+      call<RequestSummary>('GET', '/analytics/requests?' + range(from, to), { signal }),
     /** Where page was clicked, in one layout or any. */
     heat: (page: string, layout: Layout | '', from?: string, to?: string, signal?: AbortSignal) =>
       call<Heat>('GET', '/analytics/heat?' + range(from, to, { page, layout }), { signal }),

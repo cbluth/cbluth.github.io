@@ -1,8 +1,10 @@
 <script lang="ts">
-  // What visitors did (pkg/analytics): totals, views per day, top lists, and a heat map.
+  // What visitors did (pkg/analytics): totals, views per day, top lists, and a heat map; and
+  // the request log: errors, and requests that look like attacks (probes).
   import Button from '../../components/Button.svelte';
   import { api } from '../../lib/api';
-  import type { AnalyticsSummary, Count } from '../../lib/types';
+  import { dateTime } from '../../lib/format';
+  import type { AnalyticsSummary, Count, LoggedRequest, RequestSummary } from '../../lib/types';
   import DayChart from './DayChart.svelte';
   import HeatMap from './HeatMap.svelte';
   import { errorText, type Say } from './status';
@@ -12,6 +14,9 @@
   const RANGES = [7, 30, 90];
   let days = $state(30);
   let sum = $state<AnalyticsSummary | null>(null);
+  let view = $state<'visitors' | 'requests'>('visitors');
+  let reqs = $state<RequestSummary | null>(null);
+  let kindFilter = $state<string>(''); // the recent list: one kind, or all
   let titles = $state<Record<string, string>>({});
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -19,12 +24,14 @@
 
   async function refresh() {
     try {
-      sum = await api.analytics.summary(from);
+      if (view === 'visitors') sum = await api.analytics.summary(from);
+      else reqs = await api.analytics.requests(from);
     } catch (e) {
       say('Analytics: ' + errorText(e));
     }
   }
   $effect(() => {
+    void view;
     refresh();
   });
   $effect(() => {
@@ -71,6 +78,19 @@
     }));
   });
 
+  const KINDS: Record<string, string> = {
+    probe: 'Probes',
+    not_found: 'Not found',
+    error: 'Server errors',
+    auth: 'Refused (401/403)',
+    limited: 'Rate limited',
+    bad: 'Bad requests',
+  };
+  const kind = (k: string) => KINDS[k] ?? k;
+  const count = (k: string) => reqs?.kinds.find((c) => c.key === k)?.n ?? 0;
+  const recent = $derived((reqs?.recent ?? []).filter((r) => !kindFilter || r.kind === kindFilter));
+  const who = (r: LoggedRequest) => r.ip ?? r.client;
+
   const pages = $derived((sum?.pages ?? []).map((c) => c.key).filter((p) => !p.startsWith('/#!/admin')));
 </script>
 
@@ -100,10 +120,74 @@
       <Button small onclick={() => (days = r)} aria-pressed={days === r}>{r} days</Button>
     {/each}
   </span>
+  <span role="group" aria-label="View" class="range">
+    <Button small onclick={() => (view = 'visitors')} aria-pressed={view === 'visitors'}>Visitors</Button>
+    <Button small onclick={() => (view = 'requests')} aria-pressed={view === 'requests'}>Requests</Button>
+  </span>
   <Button onclick={refresh}>Refresh</Button>
 </div>
 
-{#if !sum}
+{#if view === 'requests'}
+  {#if !reqs}
+    <p class="muted">Loading...</p>
+  {:else}
+    <div class="tiles">
+      <div><span class="big">{reqs.total}</span> logged</div>
+      <div class="warn"><span class="big">{count('probe')}</span> probes</div>
+      <div><span class="big">{count('not_found')}</span> not found</div>
+      <div><span class="big">{count('error')}</span> server errors</div>
+      <div><span class="big">{count('auth')}</span> refused</div>
+      <div><span class="big">{reqs.clients}</span> clients</div>
+    </div>
+    {#if reqs.dropped}
+      <p class="muted">Today's log is full: {reqs.dropped} more weren't kept.</p>
+    {/if}
+
+    <DayChart
+      from={reqs.from}
+      to={reqs.to}
+      names={['Probes', 'Requests']}
+      days={(reqs.days ?? []).map((d) => ({ date: d.date, views: d.total, visitors: d.probes }))}
+    />
+
+    <div class="grid">
+      {@render list('Kinds', reqs.kinds, 'nothing logged', kind)}
+      {@render list('Probed paths', reqs.probes, 'no probes')}
+      {@render list('Probing addresses', reqs.ips, 'no probes', unknown)}
+      {@render list('Not found and errors', reqs.paths, 'none')}
+      {@render list('Statuses', reqs.statuses, 'none')}
+      {@render list('Countries', reqs.countries, 'none', country)}
+      {@render list('User agents', reqs.agents, 'none', unknown)}
+    </div>
+
+    <section>
+      <h3>
+        Recent
+        <select class="filter" bind:value={kindFilter} aria-label="Show">
+          <option value="">all</option>
+          {#each reqs.kinds as c (c.key)}<option value={c.key}>{kind(c.key)} ({c.n})</option>{/each}
+        </select>
+      </h3>
+      <table class="table requests">
+        <thead><tr><th>When</th><th>Status</th><th>Request</th><th>From</th></tr></thead>
+        <tbody>
+          {#each recent.slice(0, 100) as r, i (i)}
+            <tr class:probe={r.kind === 'probe'}>
+              <td data-label="When">{dateTime(r.at)}</td>
+              <td data-label="Status" title={kind(r.kind)}>{r.status}</td>
+              <td data-label="Request" class="path" title={r.agent ?? ''}><span class="muted">{r.method}</span> {r.path}</td>
+              <td data-label="From" title={r.ip ? 'IP address (kept for probes)' : 'client (changes daily)'}
+                >{r.c ? flag(r.c) : ''}<code>{who(r)}</code></td
+              >
+            </tr>
+          {:else}
+            <tr><td colspan="4" class="muted">nothing logged</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+{:else if !sum}
   <p class="muted">Loading...</p>
 {:else}
   <div class="tiles">
@@ -215,6 +299,31 @@
     letter-spacing: 0.08em;
     color: var(--muted);
     margin: 0 0 0.5rem;
+  }
+  .tiles .warn .big {
+    color: var(--accent);
+  }
+  .filter {
+    font: inherit;
+    font-size: 0.8rem;
+    text-transform: none;
+    letter-spacing: 0;
+    margin-left: 0.5rem;
+    color: var(--fg);
+    background: var(--bg2);
+    border: 1px solid var(--bg2);
+    border-radius: 6px;
+  }
+  .requests .path {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+  .requests code {
+    font-size: 0.8rem;
+  }
+  .requests tr.probe td:first-child {
+    box-shadow: inset 3px 0 0 var(--accent);
   }
   .counts {
     list-style: none;

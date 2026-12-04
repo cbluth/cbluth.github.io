@@ -26,6 +26,7 @@ type Settings struct {
 	CommentAnswer     string   `json:"comment_answer"`      // and its answer (case and spacing don't matter)
 	Analytics         bool     `json:"analytics"`           // record what visitors do
 	AnalyticsKeepDays int      `json:"analytics_keep_days"` // 1-3650
+	RequestLog        bool     `json:"request_log"`         // keep errors and attacks (pkg/analytics/requests.go)
 	AnalyticsOrigins  []string `json:"analytics_origins"`   // other sites that may send analytics
 	UploadMaxMB       int64    `json:"upload_max_mb"`       // 1-90
 	CacheSeconds      int      `json:"cache_seconds"`       // 0 (off) to 86400
