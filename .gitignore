@@ -1,0 +1,17 @@
+#
+tmp
+/tmp
+*.tmp
+/dist
+node_modules/
+/bin
+.env
+*.key
+/.site
+/www/*.pdf
+/.claude/settings.local.json
+
+# the web app copy for porch run (make build); only its placeholder is kept
+/pkg/webapp/dist/*
+!/pkg/webapp/dist/.gitkeep
+/release

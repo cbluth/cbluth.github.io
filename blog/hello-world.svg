@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1117"/>
+      <stop offset="1" stop-color="#1f3a68"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <g transform="translate(180 150)">
+    <rect width="840" height="375" rx="18" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+    <rect width="840" height="48" rx="18" fill="#21262d"/>
+    <rect y="30" width="840" height="18" fill="#21262d"/>
+    <circle cx="32" cy="24" r="8" fill="#ff5f56"/>
+    <circle cx="58" cy="24" r="8" fill="#ffbd2e"/>
+    <circle cx="84" cy="24" r="8" fill="#27c93f"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="34">
+      <text x="44" y="130" fill="#8b949e">$ <tspan fill="#c9d1d9">echo "hello, world"</tspan></text>
+      <text x="44" y="190" fill="#58a6ff">hello, world</text>
+      <text x="44" y="250" fill="#8b949e">$ <tspan fill="#c9d1d9">porch put post.md /blog/</tspan></text>
+      <text x="44" y="310" fill="#8b949e">$ <tspan fill="#27c93f">▍</tspan></text>
+    </g>
+  </g>
+</svg>

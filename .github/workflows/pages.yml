@@ -1,0 +1,69 @@
+# Build web/ (npm workspace) and blog/, and publish them to GitHub Pages on push to main.
+# Requires Settings → Pages → Source: "GitHub Actions".
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v5 # site blog-index, for blog/index.json
+        with:
+          go-version-file: go.mod
+      - run: make dist
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # Once GitHub serves this commit, empty the site's cache, then Cloudflare's, so cobin.io picks it up.
+  # Repo secrets (each step skipped if unset):
+  #   SITE_API_KEY_PEM: a private key from `site keygen` (its public key in compose.yaml api.public_keys)
+  #   CF_API_TOKEN (Zone → Cache Purge) and CF_ZONE_ID
+  purge:
+    needs: deploy
+    runs-on: ubuntu-latest
+    env:
+      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+      CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+      SITE_API_KEY_PEM: ${{ secrets.SITE_API_KEY_PEM }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5 # site sign, for purge-origin
+        if: env.SITE_API_KEY_PEM != ''
+        with:
+          go-version-file: go.mod
+      - name: purge
+        run: |
+          if [ -n "$SITE_API_KEY_PEM" ]; then
+            export SITE_API_KEY="$RUNNER_TEMP/api.key"
+            (umask 077; printf '%s\n' "$SITE_API_KEY_PEM" > "$SITE_API_KEY")
+          fi
+          make purge-when-live SHA=$GITHUB_SHA

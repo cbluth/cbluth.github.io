@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" theme="dark">
+<head>
+  <!-- /music/: the Music Player on its own (src/music-main.ts), installable as a separate
+       home-screen app with its own manifest, icon and bundle. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Music · Cobin.io</title>
+  <meta name="description" content="Music Player: the music on cobin.io, and files from your device.">
+  <link rel="canonical" href="https://cobin.io/music/">
+  <link rel="manifest" href="/music/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/music-apple-touch-icon.png">
+  <link rel="icon" href="/icons/music-192.png">
+  <meta name="theme-color" content="#1e1e1e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Music">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <script>
+    // apply the saved theme before first paint
+    try { const t = localStorage.getItem('theme'); if (t) document.documentElement.setAttribute('theme', t); } catch (e) {}
+  </script>
+  <script type="module" src="/src/music-main.ts"></script>
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>
