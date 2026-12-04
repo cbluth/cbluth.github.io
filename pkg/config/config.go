@@ -45,6 +45,15 @@ type Config struct {
 	Federation Federation `yaml:"federation"`
 	Analytics  Analytics  `yaml:"analytics"`
 	Comments   Comments   `yaml:"comments"`
+	Proxy      Proxy      `yaml:"proxy"`
+}
+
+// Proxy is what the proxy or tunnel in front of the site tells it about each visitor, in
+// request headers it sets. Unset, the connection's address is the visitor's: set these only
+// when every request comes through that proxy, or visitors could claim any address.
+type Proxy struct {
+	IPHeader      string `yaml:"ip_header"`      // the visitor's address: CF-Connecting-IP, X-Real-IP
+	CountryHeader string `yaml:"country_header"` // their country, ISO 3166 (NL): CF-IPCountry
 }
 
 // Analytics keeps what visitors do, under data_dir/analytics (pkg/analytics).
@@ -106,7 +115,7 @@ func (k *Key) UnmarshalYAML(n *yaml.Node) error {
 type Overlay struct {
 	// Dir keeps files on disk; empty keeps them in memory (lost on restart). Env: OVERLAY_DIR.
 	Dir string `yaml:"dir"`
-	// MaxMB is the largest single upload, in MiB (at most 90: Cloudflare takes 100 MB bodies;
+	// MaxMB is the largest single upload, in MiB (at most 90: CDNs such as Cloudflare take 100 MB bodies;
 	// a sealed upload from the CLI still stops at 32).
 	MaxMB int64 `yaml:"max_mb"`
 }

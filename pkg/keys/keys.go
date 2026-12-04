@@ -20,7 +20,7 @@ import (
 )
 
 // CertHosts are the names a generated server cert covers; "site" is the
-// compose service cloudflared connects to.
+// compose service name, for a tunnel or proxy beside it to connect to.
 const CertHosts = "localhost,127.0.0.1,::1,site"
 
 // Load reads an Ed25519 private key file.

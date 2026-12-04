@@ -3,7 +3,7 @@
 User profile at https://cbluth.github.io
 
 `web/` is the page (Vite + Svelte 5 + TypeScript; the npm root is the repo root, `web/` its workspace).
-`cmd/porch` runs elsewhere behind cloudflared: it serves `/api/` and proxies everything else to GitHub Pages.
+`cmd/porch` runs elsewhere, behind a tunnel or proxy: it serves `/api/` and proxies everything else to GitHub Pages.
 
 ```sh
 make dev                        # web/ with hot reload (:5173) + a dev API (:8081)
@@ -14,9 +14,9 @@ make api                        # build bin/porch (the /api server)
 make install                    # go install porch: into $GOBIN (~/go/bin), or PREFIX=~/.local → ~/.local/bin
 make release VERSION=v0.1.0     # porch (web app built in) for linux/darwin × amd64/arm64 → release/; the release workflow publishes it
 make run-api                    # run it with defaults; ~/.config/porch/dev.key (if present) is admin
-make up                         # site + cloudflared via compose (state in .site/, see Run)
+make up                         # the site via compose, plus SITE_DIR/compose.yaml (state in .site/, see Run)
 make down / make logs           # stop / follow logs
-make purge                      # purge Cloudflare cache (CF_API_TOKEN, CF_ZONE_ID env)
+make purge                      # purge the CDN's cache (PURGE_URL, PURGE_TOKEN; see Run)
 make purge-origin               # empty the site's in-memory page cache (SITE_API_KEY, else your admin key)
 make git-add-commit MSG="..."   # stage all, new local commit (history stays local)
 make publish                    # GitHub's main := its newest 3 commits "cbluth", local HEAD's files on top; each makes a release v0.1.N (newest 3 kept)
@@ -42,7 +42,7 @@ curl -H @<(go run ./cmd/porch sign $PORCH_URL/api/whoami) $PORCH_URL/api/whoami
 sign api.key POST $PORCH_URL/api/whoami body.json | curl -H @- --data-binary @body.json $PORCH_URL/api/whoami   # sign(), below
 ```
 
-`porch request` encrypts end to end by default, past Cloudflare: a signed handshake (`POST /api/session`)
+`porch request` encrypts end to end by default, past any proxy or CDN: a signed handshake (`POST /api/session`)
 sets up one-time X25519 keys, then the whole request (method, path, headers, body) and its response travel
 sealed with ChaCha20-Poly1305 through `POST /api/sealed`. Keys live only in memory, for `api.session_ttl`
 (default 10m), and each `porch request` uses a fresh session. `-plain` sends the signed request as is (curl
@@ -60,7 +60,7 @@ porch files stat /me.png                 # metadata
 porch files mv /me.png /img/             # rename (-type T to retype)
 porch files rm /me.png /b.txt            # delete
 porch files sync ./public [/prefix]      # upload new/changed files; -delete removes remote-only; -n dry run
-make purge                              # Cloudflare may still have the old copy
+make purge                              # a CDN may still have the old copy
 ```
 
 `put -new` fails if the path exists; `put/mv/rm -if SHA` only act on that version (a 12+ char sha prefix, as `ls` shows).
@@ -81,19 +81,22 @@ With a cert on disk (`data_dir`, or `porch certgen`): `porch request -cacert .si
 
 ## Run (any host with Docker)
 
-Clone or copy this folder; everything a host needs is under `.site/` (gitignored, keep it 0700):
-`data/config.yaml` (yours), plus what the site and cloudflared make. Copy `.site/` along to move a host.
-Inputs are env vars with defaults (`compose.yaml`): `SITE_DIR`, `SITE_HOST`, `SITE_BIND`, `SITE_UID/GID`.
+Clone or copy this folder; everything a host needs is in `SITE_DIR` (default `.site/`, gitignored,
+keep it 0700): `data/config.yaml` (yours) and what the site makes there. Put `SITE_DIR = /path` in
+`local.mk` (gitignored) to keep it elsewhere; copy the folder along to move a host.
+Inputs are env vars with defaults (`compose.yaml`): `SITE_DIR`, `SITE_BIND`, `SITE_UID/GID`.
 
 ```sh
 mkdir -p -m 700 .site/data && $EDITOR .site/data/config.yaml   # see Config
-make cf ARGS="tunnel login"                                    # once per account: pick the zone
-make cf ARGS="tunnel create cobin"
-make cf ARGS="tunnel route dns cobin $SITE_HOST"
-(umask 077; make -s cf ARGS="tunnel token cobin" > .site/cloudflared/token)
-rm .site/cloudflared/cert.pem   # account login: only needed for tunnel/DNS changes
 make up && make logs            # site makes tls/ and server.key in .site/data on first start
 ```
+
+`compose.yaml` is only the site, on `SITE_BIND` (127.0.0.1:8080). What's in front of it (a tunnel,
+a reverse proxy, a CDN) is the host's own: `make up`, `down` and `logs` add `SITE_DIR/compose.yaml`
+when there is one, and `make purge` reads its CDN's purge call from `SITE_DIR/purge.env`
+(`PURGE_URL`, `PURGE_BODY`; the token as `PURGE_TOKEN` in the environment). Behind a proxy, tell
+the site which headers carry the visitor's address and country (config `proxy:`), or every visitor
+looks like the proxy.
 
 A dedicated user works the same (`sudo useradd -m -G docker site`, clone into its home); note that
 the docker group is root-equivalent. Containers restart on boot by themselves (`restart: unless-stopped`).
@@ -104,7 +107,7 @@ Or a systemd unit, `/etc/systemd/system/cobin.service` (`systemctl enable --now 
 
 ```ini
 [Unit]
-Description=cobin.io (site + cloudflared)
+Description=cobin.io
 Requires=docker.service
 After=docker.service network-online.target
 Wants=network-online.target
@@ -114,7 +117,6 @@ Type=oneshot
 RemainAfterExit=yes
 User=site
 WorkingDirectory=/home/site/cbluth.github.io
-Environment=SITE_HOST=cobin.io
 ExecStart=/usr/bin/make up
 ExecStop=/usr/bin/make down
 
@@ -138,6 +140,9 @@ api:
   server_key: |           # optional: inline PEM (or a path)
     -----BEGIN PRIVATE KEY-----
     ...
+proxy:                    # behind a tunnel or proxy: the headers it sets (e.g. Cloudflare's)
+  ip_header: CF-Connecting-IP
+  country_header: CF-IPCountry
 ```
 
 ## Keys, roles, federation

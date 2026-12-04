@@ -26,7 +26,7 @@ func TestComments(t *testing.T) {
 		r := httptest.NewRequest(method, "https://cobin.io"+path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "text/plain;charset=UTF-8")
 		r.Header.Set("User-Agent", "Mozilla/5.0 Firefox/140")
-		r.Header.Set("CF-Connecting-IP", ip)
+		r.RemoteAddr = ip + ":1234"
 		if origin != "" {
 			r.Header.Set("Origin", origin)
 		}
@@ -100,7 +100,7 @@ func TestCommentCheck(t *testing.T) {
 		r := httptest.NewRequest(method, "https://cobin.io/api/blog/p/comments", strings.NewReader(body))
 		r.Header.Set("Origin", "https://cobin.io")
 		r.Header.Set("User-Agent", "Mozilla/5.0")
-		r.Header.Set("CF-Connecting-IP", fmt.Sprint(ip))
+		r.RemoteAddr = fmt.Sprintf("10.0.0.%d:1234", ip)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, r)
 		var out map[string]any

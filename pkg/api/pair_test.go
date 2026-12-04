@@ -41,7 +41,7 @@ func TestPair(t *testing.T) {
 	browser := func(r *http.Request) { r.AddCookie(desk); r.Header.Set(BrowserHeader, "1") }
 	phone := func(r *http.Request) {
 		r.Header.Set("User-Agent", "Phone/1")
-		r.Header.Set("CF-Connecting-IP", "198.51.100.9")
+		r.RemoteAddr = "198.51.100.9:1234"
 	}
 	type started struct{ ID, Code, Poll string }
 	signIn := func(pairToken string) (started, int) {

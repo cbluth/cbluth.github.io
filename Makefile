@@ -3,7 +3,7 @@ SITE_HOST ?= cobin.io
 SITE_URL ?= https://$(SITE_HOST)
 UPSTREAM ?= https://cbluth.github.io
 
-.PHONY: all dist webapp build release serve clean api install run-api dev test up down cf logs purge purge-origin purge-when-live git-commit git-add-commit add-commit-publish publish blog music-pull pull prune
+.PHONY: all dist webapp build release serve clean api install run-api dev test up down logs purge purge-origin purge-when-live git-commit git-add-commit add-commit-publish publish blog music-pull pull prune
 
 all: dist
 
@@ -26,7 +26,7 @@ dist: node_modules
 serve: dist
 	DEV_API=https://localhost:$(DEV_API_PORT) npm run preview
 
-# Go API (cmd/porch), runs on the NUC behind cloudflared
+# Go API (cmd/porch), runs on the NUC behind a tunnel
 VERSION ?= $(shell git describe --always --dirty 2>/dev/null || echo dev)
 PKG := cobin.io/pkg
 LDFLAGS = -X main.version=$(VERSION) -X $(PKG)/cmd.DefaultURL=$(SITE_URL) -X $(PKG)/config.DefaultUpstream=$(UPSTREAM)
@@ -86,40 +86,40 @@ test: node_modules
 	npm run check
 	npm test
 
-# compose inputs (see compose.yaml); override per host: make up SITE_HOST=example.com
+# compose inputs (see compose.yaml); override per host, e.g. in local.mk (gitignored):
+#   SITE_DIR = /srv/example.com   (data/, and the host's own compose.yaml and purge.env)
+-include local.mk
 SITE_DIR ?= .site
 export SITE_DIR SITE_HOST SITE_URL VERSION  # UPSTREAM only for compose's build: site reads it as an override
 export SITE_UID := $(shell id -u)
 export SITE_GID := $(shell id -g)
 
-# site + cloudflared via compose (site fills $(SITE_DIR)/data on first start)
+# compose.yaml (the site), plus $(SITE_DIR)/compose.yaml if there is one: what this host puts
+# in front of it (a tunnel, a proxy), kept out of the repo
+COMPOSE = docker compose -f compose.yaml $(if $(wildcard $(SITE_DIR)/compose.yaml),-f $(SITE_DIR)/compose.yaml)
+
+# the site (and the host's own services) via compose (site fills $(SITE_DIR)/data on first start)
 up:
 	@test -f $(SITE_DIR)/data/config.yaml || { echo 'missing $(SITE_DIR)/data/config.yaml (see Readme: Run)'; exit 1; }
-	@test -s $(SITE_DIR)/cloudflared/token || { echo 'missing $(SITE_DIR)/cloudflared/token (see Readme: Run)'; exit 1; }
 	@mkdir -p -m 700 $(SITE_DIR)/data/tls
-	UPSTREAM=$(UPSTREAM) docker compose up -d --build
+	UPSTREAM=$(UPSTREAM) $(COMPOSE) up -d --build --remove-orphans
 
 down:
-	docker compose down
-
-# cloudflared CLI via docker, its login in $(SITE_DIR)/cloudflared: make cf ARGS="tunnel list"
-cf:
-	@mkdir -p -m 700 $(SITE_DIR)/cloudflared
-	@docker run --rm -i $$([ -t 1 ] && echo -t) --user $(SITE_UID):$(SITE_GID) -e HOME=/cf \
-	  -v $(abspath $(SITE_DIR))/cloudflared:/cf/.cloudflared cloudflare/cloudflared:latest $(ARGS)
+	$(COMPOSE) down
 
 logs:
-	docker compose logs -f
+	$(COMPOSE) logs -f
 
 clean:
 	rm -rf dist bin
 
-# purge Cloudflare's cache for the zone (needs CF_API_TOKEN and CF_ZONE_ID)
+# purge the CDN in front of the site, if any: POST PURGE_BODY to PURGE_URL with the bearer
+# PURGE_TOKEN (env, or PURGE_URL and PURGE_BODY from $(SITE_DIR)/purge.env)
 purge:
-	@test -n "$$CF_API_TOKEN" -a -n "$$CF_ZONE_ID" || { echo 'set CF_API_TOKEN and CF_ZONE_ID'; exit 1; }
-	@curl -fsS -X POST "https://api.cloudflare.com/client/v4/zones/$$CF_ZONE_ID/purge_cache" \
-	  -H "Authorization: Bearer $$CF_API_TOKEN" -H 'Content-Type: application/json' \
-	  --data '{"purge_everything":true}' && echo
+	@set -a; [ -f $(SITE_DIR)/purge.env ] && . $(SITE_DIR)/purge.env; set +a; \
+	 test -n "$$PURGE_URL" -a -n "$$PURGE_TOKEN" || { echo 'set PURGE_URL and PURGE_TOKEN (or PURGE_URL in $(SITE_DIR)/purge.env)'; exit 1; }; \
+	 curl -fsS -X POST "$$PURGE_URL" -H "Authorization: Bearer $$PURGE_TOKEN" -H 'Content-Type: application/json' \
+	   --data "$${PURGE_BODY:-{\"purge_everything\":true}}" && echo
 
 # upload new/changed posts in blog/ to /blog/ (ARGS=-n: dry run, ARGS=-delete: also
 # remove posts not in blog/); blog/Readme.md is the list's intro. Uses your admin key.
@@ -153,10 +153,10 @@ prune:
 purge-origin:
 	@SITE_URL=$(SITE_URL) $(SITE_RUN) api -X POST /cache/purge
 
-# wait until GitHub Pages serves commit SHA, then purge the origin cache, then Cloudflare's
-# (used by CI; each step is skipped without SITE_API_KEY / CF_API_TOKEN)
+# wait until GitHub Pages serves commit SHA, then purge the origin cache, then the CDN's
+# (used by CI; each step is skipped without SITE_API_KEY / PURGE_TOKEN)
 purge-when-live:
-	@test -n "$$CF_API_TOKEN$$SITE_API_KEY" || { echo 'CF_API_TOKEN and SITE_API_KEY not set; skipping purge'; exit 0; }; \
+	@test -n "$$PURGE_TOKEN$$SITE_API_KEY" || { echo 'PURGE_TOKEN and SITE_API_KEY not set; skipping purge'; exit 0; }; \
 	for i in $$(seq 60); do \
 	  live=$$(curl -fsS "$(UPSTREAM)/version.txt" 2>/dev/null); \
 	  [ "$$live" = "$(SHA)" ] && break; \
@@ -164,7 +164,7 @@ purge-when-live:
 	  sleep 5; \
 	done; echo "live: $(SHA)"; \
 	if [ -n "$$SITE_API_KEY" ]; then $(MAKE) --no-print-directory purge-origin || exit 1; fi; \
-	if [ -n "$$CF_API_TOKEN" ]; then $(MAKE) --no-print-directory purge; fi
+	if [ -n "$$PURGE_TOKEN" ]; then $(MAKE) --no-print-directory purge; fi
 
 # ── git: full history stays local; GitHub's main is one commit holding the current tree ──
 

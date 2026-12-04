@@ -54,7 +54,7 @@ type login struct {
 	id, code   string
 	poll       []byte // sha256 of the poll secret
 	ip, agent  string
-	country    string // CF-IPCountry, if any
+	country    string // from CountryHeader, if any
 	created    time.Time
 	approvedBy ed25519.PublicKey
 	until      time.Time // the session ends by then (zero: no limit)
@@ -358,10 +358,13 @@ func (l *logins) end(r *http.Request) {
 	}
 }
 
+// CountryHeader carries the visitor's country (ISO 3166: NL), set by the server from the
+// proxy in front of it (config proxy.country_header) and dropped when a visitor sends it.
+const CountryHeader = "X-Client-Country"
+
+// clientIP is the visitor's address: the connection's, which the server has already set from
+// the proxy in front of it (config proxy.ip_header), without the port.
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
-		return ip
-	}
 	if i := strings.LastIndexByte(r.RemoteAddr, ':'); i > 0 {
 		return strings.Trim(r.RemoteAddr[:i], "[]")
 	}
@@ -381,7 +384,7 @@ func (s *server) loginStart(w http.ResponseWriter, r *http.Request) {
 		agent = agent[:200]
 	}
 	p, secret := s.logins.start(clientIP(r), agent)
-	p.country = r.Header.Get("CF-IPCountry")
+	p.country = r.Header.Get(CountryHeader)
 	if in.Pair != "" && !s.logins.attach(in.Pair, p) {
 		s.logins.drop(p)
 		writeError(w, http.StatusNotFound, "this QR code has expired or was used: show a new one")

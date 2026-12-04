@@ -48,7 +48,7 @@ type Line struct {
 }
 
 // Client is who sent events: the site they're on, their address and browser, and from the
-// request, their country (CF-IPCountry) and language (Accept-Language).
+// request, their country (from the proxy in front, if it says) and language (Accept-Language).
 type Client struct {
 	Site, IP, Agent, Country, Lang string
 }
@@ -191,7 +191,7 @@ func (s *Store) Record(es []Event, c Client, now time.Time) (int, error) {
 	h.Write([]byte(c.IP + "\x00" + c.Agent))
 	vis := hex.EncodeToString(h.Sum(nil)[:8])
 	where := Line{At: now.Unix(), Site: c.Site, Visitor: vis, Lang: Language(c.Lang)}
-	if country.MatchString(c.Country) && c.Country != "XX" { // XX: Cloudflare doesn't know
+	if country.MatchString(c.Country) && c.Country != "XX" { // XX: the proxy doesn't know
 		where.Country = c.Country
 	}
 	where.Browser, where.OS = Agent(c.Agent)

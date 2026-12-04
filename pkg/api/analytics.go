@@ -77,7 +77,7 @@ func (s *server) recordAnalytics(w http.ResponseWriter, r *http.Request) {
 	if len(agent) > 200 {
 		agent = agent[:200]
 	}
-	c := analytics.Client{Site: site, IP: ip, Agent: agent, Country: r.Header.Get("CF-IPCountry"), Lang: r.Header.Get("Accept-Language")}
+	c := analytics.Client{Site: site, IP: ip, Agent: agent, Country: r.Header.Get(CountryHeader), Lang: r.Header.Get("Accept-Language")}
 	if _, err := s.cfg.Analytics.Record(es, c, time.Now()); err != nil {
 		writeError(w, http.StatusInternalServerError, "couldn't store events")
 		return

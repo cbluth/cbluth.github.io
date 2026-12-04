@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"cobin.io/pkg/api"
+	"cobin.io/pkg/config"
 )
 
 func TestWebApp(t *testing.T) {
@@ -83,5 +86,30 @@ func TestRequestKind(t *testing.T) {
 		if got := requestKind(c.r, c.status); got != c.want {
 			t.Errorf("%s %s %d: %q, want %q", c.r.Method, c.r.URL, c.status, got, c.want)
 		}
+	}
+}
+
+func TestFromProxy(t *testing.T) {
+	var ip, country string
+	h := func(p config.Proxy) http.Handler {
+		return fromProxy(p, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ip, country = clientIP(r), r.Header.Get(api.CountryHeader)
+		}))
+	}
+	req := func() *http.Request {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "10.0.0.2:5555" // the tunnel
+		r.Header.Set("CF-Connecting-IP", "203.0.113.7")
+		r.Header.Set("CF-IPCountry", "NL")
+		r.Header.Set(api.CountryHeader, "XX") // a visitor's own: never trusted
+		return r
+	}
+	h(config.Proxy{}).ServeHTTP(nil, req())
+	if ip != "10.0.0.2" || country != "" {
+		t.Fatalf("no proxy configured: %q %q", ip, country)
+	}
+	h(config.Proxy{IPHeader: "CF-Connecting-IP", CountryHeader: "CF-IPCountry"}).ServeHTTP(nil, req())
+	if ip != "203.0.113.7" || country != "NL" {
+		t.Fatalf("behind the proxy: %q %q", ip, country)
 	}
 }
