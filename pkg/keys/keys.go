@@ -62,6 +62,9 @@ func Write(path string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { // ~/.config/porch on a new machine
+		return nil, err
+	}
 	return priv, writePEM(path, "PRIVATE KEY", der, 0o600)
 }
 

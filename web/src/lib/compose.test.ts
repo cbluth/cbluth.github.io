@@ -99,3 +99,10 @@ describe('decompose', () => {
     expect(readValue('plain # c')).toBe('plain');
   });
 });
+
+describe('compose', () => {
+  it("doesn't take a comment in a code block for the heading", () => {
+    const d = { ...decompose('---\ntitle: T\n---\nx', 't'), body: 'x\n\n```sh\n# a comment\n```' };
+    expect(compose(d)).toContain('---\n# T\n\nx');
+  });
+});

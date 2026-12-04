@@ -4,7 +4,8 @@
   import Button from '../../components/Button.svelte';
   import { api } from '../../lib/api';
   import { onPages } from '../../lib/blog';
-  import { add, list, type Comment } from '../../lib/comments';
+  import { add, CheckError, list, type Check, type Comment } from '../../lib/comments';
+  import { solve } from '../../lib/pow';
   import { hue } from '../../lib/format';
   import CommentMenu from './CommentMenu.svelte';
   import { safeURL } from '../../lib/markdown/markdown';
@@ -36,6 +37,33 @@
   let sending = $state(false);
   let error = $state('');
   let admin = $state(false); // signed in: each comment gets a ⋯ menu
+  // the check before posting, if the admin asks for one: proof of work, solved in the
+  // background from the first keystroke, or a question
+  let check = $state<Check | undefined>();
+  let answer = $state('');
+  let solving: { challenge: string; nonce: Promise<string> } | null = null;
+  let checking = $state(false); // submitted, waiting on the work
+
+  function startWork() {
+    if (check?.kind !== 'work' || solving?.challenge === check.challenge) return;
+    const { challenge, bits } = check;
+    const nonce = solve(challenge, bits);
+    nonce.catch(() => {}); // seen when submitted
+    solving = { challenge, nonce };
+  }
+
+  /** The check's part of the comment, waiting for the work if need be. */
+  async function proof(): Promise<{ challenge?: string; nonce?: string; answer?: string }> {
+    if (check?.kind === 'question') return { answer };
+    if (check?.kind !== 'work') return {};
+    startWork();
+    checking = true;
+    try {
+      return { challenge: solving!.challenge, nonce: await solving!.nonce };
+    } finally {
+      checking = false;
+    }
+  }
   let notice = $state('');
 
   $effect(() => {
@@ -51,9 +79,11 @@
     comments = null;
     failed = off = false;
     list(slug, ctl.signal).then(
-      (cs) => {
-        if (!cs) return (off = true);
-        comments = cs;
+      (got) => {
+        if (!got) return (off = true);
+        comments = got.comments;
+        check = got.check;
+        solving = null;
         reveal(); // a #comment-… link: the comments weren't there when the page loaded
       },
       (e) => !ctl.signal.aborted && (failed = !!e),
@@ -66,13 +96,23 @@
     sending = true;
     error = '';
     try {
-      const c = await add(slug, { name, link, body, email });
+      let c: Comment;
+      try {
+        c = await add(slug, { name, link, body, email, ...(await proof()) });
+      } catch (err) {
+        if (!(err instanceof CheckError)) throw err;
+        check = err.check;
+        if (check.kind !== 'work') throw err; // a wrong answer: theirs to fix
+        c = await add(slug, { name, link, body, email, ...(await proof()) }); // expired: once more, with a new one
+      }
       if (c.id) {
         comments = [...(comments ?? []), c];
         await tick();
         location.replace('#' + anchor(c)); // scroll to it and mark it, without a history entry
       }
       body = '';
+      answer = '';
+      list(slug).then((got) => got && ((check = got.check), (solving = null)), () => {}); // a fresh check for the next
       remember('comment-name', name.trim());
       remember('comment-link', link.trim());
     } catch (err) {
@@ -143,7 +183,7 @@
         <p class="muted">No comments yet. Be the first.</p>
       {/if}
 
-      <form onsubmit={submit} aria-label="Leave a comment">
+      <form onsubmit={submit} oninput={startWork} aria-label="Leave a comment">
         <h3>Leave a comment</h3>
         <div class="row">
           <input bind:value={name} placeholder="Name (optional)" maxlength="40" autocomplete="name" aria-label="Name" />
@@ -159,10 +199,18 @@
         <input class="trap" bind:value={email} name="email" tabindex="-1" autocomplete="off" aria-hidden="true" />
         <textarea bind:value={body} placeholder="Say something nice" maxlength="2000" rows="4" required aria-label="Comment"
         ></textarea>
+        {#if check?.kind === 'question'}
+          <label class="question">
+            <span>{check.question}</span>
+            <input bind:value={answer} required maxlength="100" autocomplete="off" />
+          </label>
+        {/if}
         <div class="row end">
           {#if error}<span class="error" role="alert">{error}</span>{/if}
           <span class="muted small">{body.length > 1800 ? `${2000 - body.length} left` : ''}</span>
-          <Button type="submit" disabled={sending || !body.trim()}>{sending ? 'Posting...' : 'Post comment'}</Button>
+          <Button type="submit" disabled={sending || !body.trim()}
+            >{checking ? 'Checking...' : sending ? 'Posting...' : 'Post comment'}</Button
+          >
         </div>
       </form>
     {/if}
@@ -306,6 +354,11 @@
   textarea:focus {
     outline: none;
     border-color: var(--accent);
+  }
+  .question {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.95rem;
   }
   .trap {
     position: absolute;

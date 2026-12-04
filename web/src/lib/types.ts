@@ -153,6 +153,10 @@ export interface Heat {
 /** What the admin changes in the Settings tab (pkg/settings), live. */
 export interface Settings {
   comments: boolean;
+  comment_check: 'off' | 'work' | 'question';
+  comment_work_bits: number;
+  comment_question: string;
+  comment_answer: string;
   analytics: boolean;
   analytics_keep_days: number;
   analytics_origins: string[];

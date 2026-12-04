@@ -16,7 +16,7 @@ import (
 )
 
 func TestSettingsLive(t *testing.T) {
-	live, _ := settings.Open("", settings.Settings{Comments: true, Analytics: true, AnalyticsKeepDays: 90,
+	live, _ := settings.Open("", settings.Settings{Comments: true, CommentCheck: "off", CommentWorkBits: 18, Analytics: true, AnalyticsKeepDays: 90,
 		UploadMaxMB: 25, CacheSeconds: 60, CacheMaxMB: 64, LoginHours: 12})
 	cs, _ := comments.Open("")
 	files, _ := overlay.Open("")

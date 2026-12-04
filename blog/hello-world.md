@@ -9,7 +9,7 @@ image_alt: A terminal window printing "hello, world"
 # Hello, world
 
 Welcome to my blog. This is a small personal site: a home page, a few experimental apps
-and this blog. You can run your own copy and management is done straight from the
+and this blog. You can run your own copy of the site and management is done straight from the
 browser.
 
 This first post doubles as its manual: a quick start, how it works, how to set
@@ -18,17 +18,65 @@ file.
 
 ## Quick start
 
-On any computer with Go and Node:
+On Linux or macOS:
+
+```sh
+curl -fsSL https://cobin.io/porch-install.sh | sh
+porch run   # prints its address and a one-time admin link
+```
+
+Or build it yourself, with Go and Node:
 
 ```sh
 git clone https://github.com/cbluth/cbluth.github.io && cd cbluth.github.io
 make build        # the whole site in one program: bin/porch
-./bin/porch run   # prints its address and a one-time admin link
+./bin/porch run
 ```
 
 Open the admin link: it signs you in and opens the admin page, where you can
 write your first post. For now your copy starts out as this site, posts
 included.
+
+### Your admin key
+
+There are no passwords. The first `porch run` makes an Ed25519 key pair in
+`~/.local/share/porch/admin.key`, and whoever holds that key is the site's
+admin. The admin link is made from it: it works once, within 10 minutes. For a
+new one, run `porch admin-link`.
+
+The same key works from a terminal. porch signs each request with it, and the
+site checks the signature against the public keys it knows:
+
+```sh
+export PORCH_URL=https://localhost:8080  # the address porch run printed
+export PORCH_API_KEY=~/.local/share/porch/admin.key
+porch api /whoami   # the site's answer: you're admin
+porch files ls      # what you've uploaded
+```
+
+The first time, porch asks you to trust the site's own key. From then on,
+every answer must be signed with it.
+
+To sign in another browser, open `/#!/admin` there. It shows a code, which
+`porch login CODE` approves with your key, and a QR code, which a phone that's
+already signed in can scan.
+
+To pair a key of your own, make one and add its public key to the site's
+config, then restart `porch run`:
+
+```sh
+porch keygen -out ~/.config/porch/admin.key   # prints the public key
+```
+
+```yaml
+# ~/.local/share/porch/config.yaml
+api:
+  public_keys:
+    - "PUBLIC_KEY me"   # the printed key, then a name for it
+```
+
+porch looks for `~/.config/porch/admin.key` by default, so with that key you
+don't need `PORCH_API_KEY`.
 
 ## How it works
 
@@ -98,8 +146,10 @@ same on the fly.
 
 - **One folder** holds everything: `~/.local/share/porch`, with the admin key,
   sign-ins, uploads and an optional `config.yaml`. `-data` picks another.
-- **The address** is `http://localhost:8080`, or a free port when 8080 is
-  taken. `-addr` picks another.
+- **The address** is `https://localhost:8080`, or a free port when 8080 is
+  taken. `-addr` picks another. It's HTTPS only, with a certificate porch makes
+  for itself, so your browser warns about it once. The porch command trusts it
+  without asking.
 - **The admin link** works once, within 10 minutes. `porch admin-link` prints a
   new one.
 - **`make install`**, after `make build`, puts `porch` on your PATH.
@@ -178,17 +228,6 @@ text, so a post can't run scripts.
 toolbar, keyboard shortcuts, images pasted or dropped straight in and a
 side-by-side preview. Each post then shows buttons to edit it, list or unlist
 it, delete it or see its Markdown.
-
-```mermaid
-sequenceDiagram
-  participant You
-  participant Editor as Admin editor
-  participant Server
-  You->>Editor: Write Markdown, paste images
-  Editor->>Server: Upload blog/my-post.md
-  Server-->>Editor: Saved
-  Note over Server: Live at /blog/my-post/
-```
 
 **From the terminal**, for a server on HTTPS, from the repository with an
 admin key:

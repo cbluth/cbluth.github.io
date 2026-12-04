@@ -75,6 +75,7 @@ type server struct {
 
 	analyticsLimit rateLimit
 	commentLimit   rateLimit
+	checker        *comments.Checker // the comment check's challenges
 }
 
 // New returns the handler for /api/ routes.
@@ -84,7 +85,7 @@ func New(cfg Config) http.Handler {
 	}
 	mux := http.NewServeMux()
 	s := &server{cfg: cfg, started: time.Now(), mux: mux, analyticsLimit: rateLimit{n: 30},
-		commentLimit: rateLimit{n: 3}}
+		commentLimit: rateLimit{n: 3}, checker: comments.NewChecker()}
 
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("/api/health", methodNotAllowed("GET, HEAD"))

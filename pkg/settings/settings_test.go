@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var defaults = Settings{Comments: true, Analytics: true, AnalyticsKeepDays: 90, UploadMaxMB: 25,
+var defaults = Settings{Comments: true, CommentCheck: "off", CommentWorkBits: 18, Analytics: true, AnalyticsKeepDays: 90, UploadMaxMB: 25,
 	CacheSeconds: 60, CacheMaxMB: 64, LoginHours: 12}
 
 func raw(m map[string]string) map[string]json.RawMessage {

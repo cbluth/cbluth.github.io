@@ -20,6 +20,10 @@ import (
 // Settings are the site's live settings.
 type Settings struct {
 	Comments          bool     `json:"comments"`            // visitors may comment on posts
+	CommentCheck      string   `json:"comment_check"`       // before posting: off, work (proof of work) or question
+	CommentWorkBits   int      `json:"comment_work_bits"`   // work's difficulty: 8-24 (each one doubles it)
+	CommentQuestion   string   `json:"comment_question"`    // question's question, shown to visitors
+	CommentAnswer     string   `json:"comment_answer"`      // and its answer (case and spacing don't matter)
 	Analytics         bool     `json:"analytics"`           // record what visitors do
 	AnalyticsKeepDays int      `json:"analytics_keep_days"` // 1-3650
 	AnalyticsOrigins  []string `json:"analytics_origins"`   // other sites that may send analytics
@@ -37,6 +41,11 @@ func (s Settings) Check() error {
 			errs = append(errs, msg)
 		}
 	}
+	bad(slices.Contains([]string{"off", "work", "question"}, s.CommentCheck), "comment_check: off, work or question")
+	bad(s.CommentWorkBits >= 8 && s.CommentWorkBits <= 24, "comment_work_bits: 8 to 24")
+	bad(len(s.CommentQuestion) <= 200 && len(s.CommentAnswer) <= 100, "comment_question: at most 200 characters, comment_answer 100")
+	bad(s.CommentCheck != "question" || (strings.TrimSpace(s.CommentQuestion) != "" && strings.TrimSpace(s.CommentAnswer) != ""),
+		"comment_check question: needs comment_question and comment_answer")
 	bad(s.AnalyticsKeepDays >= 1 && s.AnalyticsKeepDays <= 3650, "analytics_keep_days: 1 to 3650")
 	bad(s.UploadMaxMB >= 1 && s.UploadMaxMB <= 90, "upload_max_mb: 1 to 90")
 	bad(s.CacheSeconds >= 0 && s.CacheSeconds <= 86400, "cache_seconds: 0 to 86400")

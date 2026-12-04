@@ -2,8 +2,9 @@ package cmd
 
 // porch run: your own site on this machine, with nothing to set up. Everything lives in
 // the data folder (~/.local/share/porch): the admin key (made on first run), the server
-// key, browser sessions and uploads, and an optional config.yaml over run's defaults
-// (http://localhost:8080, or a free port; the app built into this binary; no upstream).
+// key, a self-signed TLS cert (tls/site.crt, which the porch client trusts), browser sessions
+// and uploads, and an optional config.yaml over run's defaults (https://localhost:8080, or a
+// free port; the app built into this binary; no upstream).
 // It prints a one-time link that signs a browser in as admin; porch admin-link prints
 // another.
 
@@ -85,7 +86,7 @@ func RunSite(version string) Run {
 			return fmt.Errorf("admin key: %w", err)
 		}
 		base := config.Default()
-		base.Addr, base.DataDir, base.Upstream, base.PlainHTTP = *addr, *dir, "", true
+		base.Addr, base.DataDir, base.Upstream = *addr, *dir, ""
 		base.Log.Level = "warn" // a quiet terminal; config.yaml can say otherwise
 		cfg, err := config.LoadOver(base, filepath.Join(*dir, "config.yaml"), false)
 		if err != nil {

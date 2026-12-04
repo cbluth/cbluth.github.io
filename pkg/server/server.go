@@ -341,6 +341,8 @@ func settingsDefaults(cfg config.Config) settings.Settings {
 	}
 	return settings.Settings{
 		Comments:          !cfg.Comments.Off,
+		CommentCheck:      "off",
+		CommentWorkBits:   18,
 		Analytics:         !cfg.Analytics.Off,
 		AnalyticsKeepDays: int(clamp(keep, 1, 3650)),
 		AnalyticsOrigins:  origins,

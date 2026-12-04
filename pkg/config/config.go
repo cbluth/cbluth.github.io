@@ -35,8 +35,7 @@ type Config struct {
 	// Origin is the site's public URL (https://cobin.io), named in /.well-known/site.json.
 	// Empty: the origin each request was made to. Env: ORIGIN.
 	Origin string `yaml:"origin"`
-	// PlainHTTP serves http, not https: for a server on this machine only (porch run:
-	// browsers treat http://localhost as secure), or behind a proxy that does TLS.
+	// PlainHTTP serves http, not https: only behind a proxy that does TLS.
 	PlainHTTP  bool       `yaml:"plain_http"`
 	Log        Log        `yaml:"log"`
 	API        API        `yaml:"api"`

@@ -63,7 +63,9 @@ export function compose(d: Draft): string {
   if (d.draft) lines.push('draft: true');
   lines.push('---');
   const body = d.body.replace(/\r/g, '').trim();
-  const heading = /^#\s/m.test(body) ? '' : `# ${d.title.trim()}\n\n`;
+  // a # line inside a code block (a shell or YAML comment) isn't a heading
+  const prose = body.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, '');
+  const heading = /^#\s/m.test(prose) ? '' : `# ${d.title.trim()}\n\n`;
   return lines.join('\n') + '\n' + heading + body + '\n';
 }
 

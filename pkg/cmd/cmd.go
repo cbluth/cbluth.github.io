@@ -151,6 +151,19 @@ func defaultKey() string {
 	return p
 }
 
+// defaultCACert is $PORCH_CACERT, else porch run's self-signed cert if there is one (it's
+// only for localhost), so the client reaches porch run's site with nothing to set.
+func defaultCACert() string {
+	if c := envAny("", "PORCH_CACERT", "SITE_CACERT"); c != "" {
+		return c
+	}
+	p := filepath.Join(dataDir(), "tls", "site.crt")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
 // siteURL is the -url default: $PORCH_URL, else $PORCH_URL, else DefaultURL.
 func siteURL() string { return envAny(DefaultURL, "PORCH_URL", "SITE_URL") }
 
@@ -163,8 +176,8 @@ func connFlags(fs *flag.FlagSet) *client.Options {
 		"site URL; default $PORCH_URL, else "+DefaultURL)
 	fs.BoolVar(&o.Verbose, "v", false,
 		"print the session and response status to stderr")
-	fs.StringVar(&o.CACert, "cacert", envAny("", "PORCH_CACERT", "SITE_CACERT"),
-		"extra trusted cert, e.g. .site/data/tls/site.crt")
+	fs.StringVar(&o.CACert, "cacert", defaultCACert(),
+		"extra trusted cert; default $PORCH_CACERT, else porch run's (its data folder's tls/site.crt)")
 	fs.BoolVar(&o.Insecure, "insecure", false,
 		"skip TLS verification, for a dev server's in-memory cert")
 	fs.StringVar(&o.Trust.ServerKey, "server-key", envAny("", "PORCH_SERVER_KEY", "SITE_SERVER_KEY"),

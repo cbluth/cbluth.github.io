@@ -9,12 +9,60 @@
   let { say }: { say: Say } = $props();
 
   type Key = keyof Settings;
-  type Field = { key: Key; label: string; kind: 'toggle' | 'number' | 'list'; unit?: string; min?: number; max?: number; hint?: string };
+  type Field = {
+    key: Key;
+    label: string;
+    kind: 'toggle' | 'number' | 'list' | 'text' | 'select';
+    unit?: string;
+    min?: number;
+    max?: number;
+    hint?: string;
+    options?: [string, string][]; // select: value, label
+    when?: (s: Settings) => boolean; // shown only then
+  };
 
   const groups: { title: string; fields: Field[] }[] = [
     {
       title: 'Blog',
-      fields: [{ key: 'comments', label: 'Comments on posts', kind: 'toggle', hint: 'Off hides them; none are deleted.' }],
+      fields: [
+        { key: 'comments', label: 'Comments on posts', kind: 'toggle', hint: 'Off hides them; none are deleted.' },
+        {
+          key: 'comment_check',
+          label: 'Check before posting',
+          kind: 'select',
+          options: [
+            ['off', 'None'],
+            ['work', 'Invisible (proof of work)'],
+            ['question', 'A question'],
+          ],
+          hint: "You skip it while you're signed in.",
+          when: (s) => s.comments,
+        },
+        {
+          key: 'comment_work_bits',
+          label: 'Difficulty',
+          kind: 'number',
+          unit: 'bits',
+          min: 8,
+          max: 24,
+          hint: 'The browser works it out while the visitor types. 18 is about a second on a phone; each bit more doubles it.',
+          when: (s) => s.comments && s.comment_check === 'work',
+        },
+        {
+          key: 'comment_question',
+          label: 'Question',
+          kind: 'text',
+          hint: "Something a reader knows and a bot doesn't: \"What's this site called?\"",
+          when: (s) => s.comments && s.comment_check === 'question',
+        },
+        {
+          key: 'comment_answer',
+          label: 'Answer',
+          kind: 'text',
+          hint: "Case and spacing don't matter. Visitors never see it.",
+          when: (s) => s.comments && s.comment_check === 'question',
+        },
+      ],
     },
     {
       title: 'Analytics',
@@ -78,7 +126,7 @@
     }
   }
 
-  const fmt = (v: Settings[Key]) => (Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
+  const fmt = (v: Settings[Key]) => (Array.isArray(v) ? v.join(', ') || 'none' : typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v) || 'none');
 </script>
 
 {#if !view || !draft}
@@ -93,7 +141,7 @@
     {#each groups as g (g.title)}
       <fieldset>
         <legend>{g.title}</legend>
-        {#each g.fields as f (f.key)}
+        {#each g.fields.filter((f) => !f.when || f.when(draft!)) as f (f.key)}
           {@const changed = view.changed.includes(f.key)}
           <div class="field">
             {#if f.kind === 'toggle'}
@@ -103,6 +151,18 @@
                 <span>{f.label}</span>
                 <input type="number" min={f.min} max={f.max} step="1" required bind:value={draft[f.key] as number} />
                 <span class="muted">{f.unit}</span>
+              </label>
+            {:else if f.kind === 'select'}
+              <label>
+                <span>{f.label}</span>
+                <select bind:value={draft[f.key] as string}>
+                  {#each f.options ?? [] as [value, text] (value)}<option {value}>{text}</option>{/each}
+                </select>
+              </label>
+            {:else if f.kind === 'text'}
+              <label class="list">
+                <span>{f.label}</span>
+                <input type="text" maxlength={f.key === 'comment_answer' ? 100 : 200} bind:value={draft[f.key] as string} />
               </label>
             {:else}
               <label class="list">
@@ -158,6 +218,8 @@
     display: grid;
   }
   input[type='number'],
+  input[type='text'],
+  select,
   textarea {
     font: inherit;
     color: var(--fg);

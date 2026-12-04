@@ -2,8 +2,10 @@ package api
 
 // Comments on blog posts (pkg/comments):
 //
-//	GET    /api/blog/{slug}/comments       (public): the post's comments, oldest first
-//	POST   /api/blog/{slug}/comments       (public) {"name", "link", "body"}: add one, shown at once
+//	GET    /api/blog/{slug}/comments       (public): the post's comments, oldest first, and the
+//	                                       check to pass before posting, if the settings ask for one
+//	POST   /api/blog/{slug}/comments       (public) {"name", "link", "body"} (+ the check's answer):
+//	                                       add one, shown at once; a failed check comes with a new one
 //	DELETE /api/blog/{slug}/comments/{id}  (signed)
 //	GET    /api/comments                   (signed): the latest 200 on any post, newest first
 //
@@ -11,6 +13,12 @@ package api
 // the admin's still list and delete. Posting is only from this site's pages or CommentOrigins (the Pages copy), which may send
 // the JSON as text/plain to skip a preflight. At most 3 a minute from one address; a filled-in
 // "email" field (hidden on the page) is a bot, told it worked and dropped.
+//
+// The check (settings comment_check; a signed-in admin skips it) is one of:
+//
+//	{"kind": "work", "challenge": C, "bits": N}: send {"challenge": C, "nonce": X} where
+//	    sha256(C + ":" + X) starts with N zero bits (pkg/comments, check.go)
+//	{"kind": "question", "question": Q}: send {"answer": A}
 
 import (
 	"encoding/json"
@@ -54,6 +62,46 @@ func (s *server) commentsOff(w http.ResponseWriter) bool {
 	return true
 }
 
+// check is the check r must pass to comment on slug, or nil.
+func (s *server) check(r *http.Request, slug string) map[string]any {
+	v := s.live()
+	if v == nil || (s.logins != nil && s.logins.session(r) != nil) {
+		return nil
+	}
+	switch v.CommentCheck {
+	case "work":
+		return map[string]any{"kind": "work", "bits": v.CommentWorkBits,
+			"challenge": s.checker.Challenge(slug, v.CommentWorkBits, time.Now())}
+	case "question":
+		return map[string]any{"kind": "question", "question": v.CommentQuestion}
+	}
+	return nil
+}
+
+// passed checks in's answer to the check r must pass, writing a 400 with a new check if not.
+func (s *server) passed(w http.ResponseWriter, r *http.Request, slug string, in commentIn) bool {
+	c := s.check(r, slug)
+	if c == nil {
+		return true
+	}
+	var err error
+	switch c["kind"] {
+	case "work":
+		err = s.checker.Verify(in.Challenge, in.Nonce, slug, time.Now())
+	case "question":
+		if !comments.Answer(in.Answer, s.live().CommentAnswer) {
+			err = errors.New("that's not the answer")
+		}
+	}
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "check": c})
+		return false
+	}
+	return true
+}
+
+type commentIn struct{ Name, Link, Body, Email, Challenge, Nonce, Answer string }
+
 func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 	if !s.commentSite(w, r) {
 		writeError(w, http.StatusForbidden, "not from this site")
@@ -70,7 +118,11 @@ func (s *server) listComments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't read comments")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"comments": cs})
+	out := map[string]any{"comments": cs}
+	if c := s.check(r, r.PathValue("slug")); c != nil {
+		out["check"] = c
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +138,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such post")
 		return
 	}
-	var in struct{ Name, Link, Body, Email string }
+	var in commentIn
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		writeError(w, http.StatusBadRequest, `want {"name", "link", "body"}`)
 		return
@@ -97,6 +149,13 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Email != "" || bots.MatchString(r.UserAgent()) { // a bot: let it think it worked
 		writeJSON(w, http.StatusCreated, map[string]any{"name": in.Name, "body": in.Body})
+		return
+	}
+	if _, _, _, err := comments.Clean(in.Name, in.Link, in.Body); err != nil { // before the check is used up
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !s.passed(w, r, slug, in) {
 		return
 	}
 	c, err := s.cfg.Comments.Add(slug, in.Name, in.Link, in.Body, time.Now())
