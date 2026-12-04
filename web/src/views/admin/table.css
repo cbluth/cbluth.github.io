@@ -1,0 +1,75 @@
+/* the admin tables and forms (imported by Admin.svelte; .admin keeps them on that page) */
+.admin .table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.admin .table th,
+.admin .table td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--bg2);
+}
+.admin .table th {
+  color: var(--muted);
+  font-weight: normal;
+}
+.admin .table td:last-child {
+  white-space: nowrap;
+  text-align: right;
+}
+.admin .toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0 0 1rem;
+}
+.admin .field {
+  flex: 1 1 14rem;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius);
+  padding: 0.35rem 0.6rem;
+}
+
+/* phones: each row is a card; the first cell is its title, labeled cells follow, then the buttons */
+@media (max-width: 40rem) {
+  .admin .table thead {
+    display: none;
+  }
+  .admin .table,
+  .admin .table tbody,
+  .admin .table tr,
+  .admin .table td {
+    display: block;
+    width: 100%;
+  }
+  .admin .table tr {
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--bg2);
+  }
+  .admin .table td {
+    border: 0;
+    padding: 0.15rem 0;
+    overflow-wrap: anywhere;
+  }
+  .admin .table td[data-label] {
+    display: flex;
+    gap: 1rem;
+    justify-content: space-between;
+    text-align: right;
+  }
+  .admin .table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    text-align: left;
+  }
+  .admin .table td:last-child {
+    white-space: normal;
+    text-align: left;
+    padding-top: 0.4rem;
+  }
+}

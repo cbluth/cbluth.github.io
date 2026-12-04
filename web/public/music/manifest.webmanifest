@@ -1,0 +1,16 @@
+{
+  "name": "Music · Cobin.io",
+  "short_name": "Music",
+  "description": "Music Player: the music on cobin.io, and files from your device.",
+  "id": "/music/",
+  "start_url": "/music/",
+  "scope": "/music/",
+  "display": "standalone",
+  "background_color": "#1e1e1e",
+  "theme_color": "#1e1e1e",
+  "icons": [
+    { "src": "/icons/music-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/music-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/music-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
