@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cobin.io</title>
+  <meta name="description" content="Cobin Bluth: systems engineering and scalable automation. Linux, cloud and infrastructure, Amsterdam.">
+  <meta property="og:title" content="Cobin Bluth">
+  <meta property="og:description" content="Systems engineering and scalable automation. Amsterdam, NL.">
+  <meta property="og:type" content="profile">
+  <link rel="canonical" href="https://cobin.io/">
+  <meta property="og:url" content="https://cobin.io/">
+  <meta property="og:image" content="https://cobin.io/me.png">
+  <!-- the Go module cobin.io (go get cobin.io/pkg/qr) is this repo -->
+  <meta name="go-import" content="cobin.io git https://github.com/cbluth/cbluth.github.io">
+  <!-- installable: Add to Home Screen opens it as its own app -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#1e1e1e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cobin">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👋</text></svg>">
+  <!-- Stays a plain inline script: it must run before the app (a module script runs
+       after parsing, too late to avoid a flash of the wrong theme). On the GitHub Pages
+       copy, the app suggests cobin.io instead (components/PagesBanner.svelte). -->
+  <script>
+    // apply the saved theme before first paint
+    try { const t = localStorage.getItem('theme'); if (t) document.documentElement.setAttribute('theme', t); } catch (e) {}
+  </script>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <div id="app"></div>
+</body>
+</html>
