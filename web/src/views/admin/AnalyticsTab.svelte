@@ -4,9 +4,11 @@
   import Button from '../../components/Button.svelte';
   import { api } from '../../lib/api';
   import { dateTime } from '../../lib/format';
-  import type { AnalyticsSummary, Count, LoggedRequest, RequestSummary } from '../../lib/types';
+  import type { AnalyticsSummary, Count, FindBy, LoggedRequest, RequestSummary } from '../../lib/types';
   import DayChart from './DayChart.svelte';
   import HeatMap from './HeatMap.svelte';
+  import { country, flag, language, unknown } from './names';
+  import Profiles from './Profiles.svelte';
   import { errorText, type Say } from './status';
 
   let { say }: { say: Say } = $props();
@@ -18,6 +20,7 @@
   let reqs = $state<RequestSummary | null>(null);
   let kindFilter = $state<string>(''); // the recent list: one kind, or all
   let titles = $state<Record<string, string>>({});
+  let open = $state<{ by: FindBy; key: string; title: string } | null>(null); // whose profiles show
 
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const from = $derived(iso(new Date(Date.now() - (days - 1) * 864e5)));
@@ -47,24 +50,6 @@
     return n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, '0')}s`;
   }
 
-  const regions = new Intl.DisplayNames(['en'], { type: 'region' });
-  const languages = new Intl.DisplayNames(['en'], { type: 'language' });
-  /** A name for a code (NL, en), or the code; ? is Unknown. */
-  function named(names: Intl.DisplayNames, code: string): string {
-    if (code === '?') return 'Unknown';
-    try {
-      return names.of(code) ?? code;
-    } catch {
-      return code;
-    }
-  }
-  /** NL as its flag: the two regional indicator letters. */
-  const flag = (code: string) =>
-    /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0))) + ' ' : '';
-  const country = (c: string) => flag(c) + named(regions, c);
-  const language = (c: string) => named(languages, c);
-  const unknown = (c: string) => (c === '?' ? 'Unknown' : c);
-
   const music = $derived.by(() => {
     if (!sum) return [];
     const skips = new Map(sum.skips.map((c) => [c.key, c.n]));
@@ -91,19 +76,40 @@
   const recent = $derived((reqs?.recent ?? []).filter((r) => !kindFilter || r.kind === kindFilter));
   const who = (r: LoggedRequest) => r.ip ?? r.client;
 
+  /** Show the visitors behind key in by, or hide them if they show. */
+  function show(by: FindBy, key: string, title: string) {
+    open = open?.by === by && open.key === key ? null : { by, key, title };
+  }
+  $effect(() => {
+    void from;
+    if (view !== 'visitors') open = null;
+  });
+
   const pages = $derived((sum?.pages ?? []).map((c) => c.key).filter((p) => !p.startsWith('/#!/admin')));
 </script>
 
-{#snippet list(title: string, rows: Count[], empty = 'none yet', label: (key: string) => string = (k) => k)}
+{#snippet list(
+  title: string,
+  rows: Count[],
+  empty = 'none yet',
+  label: (key: string) => string = (k) => k,
+  by?: FindBy,
+)}
   {@const top = rows[0]?.n ?? 1}
   <section>
     <h3>{title}</h3>
     {#if rows.length}
       <ol class="counts">
         {#each rows.slice(0, 10) as c (c.key)}
-          <li>
+          <li class:on={by && open?.by === by && open.key === c.key}>
             <span class="bar" style:width="{(100 * c.n) / top}%"></span>
-            <span class="key" title={c.key}>{label(c.key) || '(unknown)'}</span>
+            {#if by}
+              <button class="key" title="Who: {c.key}" onclick={() => show(by, c.key, `${title}: ${label(c.key) || '(unknown)'}`)}
+                >{label(c.key) || '(unknown)'}</button
+              >
+            {:else}
+              <span class="key" title={c.key}>{label(c.key) || '(unknown)'}</span>
+            {/if}
             <span class="n">{c.n}</span>
           </li>
         {/each}
@@ -203,17 +209,21 @@
   <DayChart from={sum.from} to={sum.to} days={sum.days ?? []} />
 
   <div class="grid">
-    {@render list('Pages', sum.pages)}
-    {@render list('Referrers', sum.referrers, 'no other sites yet')}
-    {@render list('Clicks', sum.clicks)}
-    {@render list('Countries', sum.countries ?? [], 'none yet', country)}
-    {@render list('Browsers', sum.browsers ?? [], 'none yet', unknown)}
-    {@render list('Systems', sum.systems ?? [], 'none yet', unknown)}
-    {@render list('Languages', sum.languages ?? [], 'none yet', language)}
-    {@render list('Layouts', sum.layouts)}
-    {@render list('Sites', sum.sites)}
-    {#if sum.events.length}{@render list('Events', sum.events)}{/if}
+    {@render list('Pages', sum.pages, undefined, undefined, 'page')}
+    {@render list('Referrers', sum.referrers, 'no other sites yet', undefined, 'referrer')}
+    {@render list('Clicks', sum.clicks, undefined, undefined, 'click')}
+    {@render list('Countries', sum.countries ?? [], 'none yet', country, 'country')}
+    {@render list('Browsers', sum.browsers ?? [], 'none yet', unknown, 'browser')}
+    {@render list('Systems', sum.systems ?? [], 'none yet', unknown, 'os')}
+    {@render list('Languages', sum.languages ?? [], 'none yet', language, 'lang')}
+    {@render list('Layouts', sum.layouts, undefined, undefined, 'layout')}
+    {@render list('Sites', sum.sites, undefined, undefined, 'site')}
+    {#if sum.events.length}{@render list('Events', sum.events, undefined, undefined, 'event')}{/if}
   </div>
+
+  {#if open}
+    <Profiles {...open} {from} to={sum.to} {titles} {say} onclose={() => (open = null)} />
+  {/if}
 
   <section>
     <h3>Reading</h3>
@@ -222,7 +232,7 @@
       <tbody>
         {#each sum.reading ?? [] as r (r.page)}
           <tr>
-            <td>{r.page}</td>
+            <td><button class="link" onclick={() => show('page', r.page, `Pages: ${r.page}`)}>{r.page}</button></td>
             <td data-label="Visits">{r.visits}</td>
             <td data-label="Average time">{secs(r.seconds)}</td>
             <td data-label="Scrolled">{Math.round(r.depth)}%</td>
@@ -242,8 +252,14 @@
         {#each music as m (m.key)}
           <tr>
             <td>{m.name}</td>
-            <td data-label="Plays">{m.plays}</td>
-            <td data-label="Skips">{m.skips}</td>
+            <td data-label="Plays">
+              {#if m.plays}<button class="link" onclick={() => show('play', m.key, `Plays: ${m.name}`)}>{m.plays}</button
+                >{:else}0{/if}
+            </td>
+            <td data-label="Skips">
+              {#if m.skips}<button class="link" onclick={() => show('skip', m.key, `Skips: ${m.name}`)}>{m.skips}</button
+                >{:else}0{/if}
+            </td>
           </tr>
         {:else}
           <tr><td colspan="3" class="muted">no plays yet</td></tr>
@@ -349,6 +365,27 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  button.key,
+  button.link {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: left;
+    cursor: pointer;
+  }
+  button.key:hover,
+  button.key:focus-visible,
+  button.link:hover,
+  button.link:focus-visible {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .counts li.on {
+    outline: 1px solid var(--accent);
+    border-radius: 4px;
   }
   .n {
     position: relative;

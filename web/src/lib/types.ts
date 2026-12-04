@@ -173,6 +173,44 @@ export interface AnalyticsSummary {
 
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
+/** The summary lists GET /api/analytics/find takes. */
+export type FindBy =
+  | 'page'
+  | 'referrer'
+  | 'click'
+  | 'country'
+  | 'browser'
+  | 'os'
+  | 'lang'
+  | 'layout'
+  | 'site'
+  | 'event'
+  | 'play'
+  | 'skip';
+
+/** One visitor's day behind a count: who (from their first view) and what they did. */
+export interface Profile {
+  at: number; // the first matching event
+  matches: number;
+  site?: string;
+  c?: string;
+  b?: string;
+  os?: string;
+  l?: string;
+  vw?: string;
+  r?: string;
+  trail: { at: number; t: string; p: string; k?: string; v?: number; match?: boolean }[];
+}
+
+/** GET /api/analytics/find */
+export interface Found {
+  by: FindBy;
+  key: string;
+  events: number;
+  visitors: number;
+  profiles: Profile[]; // newest first, at most 100
+}
+
 /** GET /api/analytics/heat: clicks binned to 1% of the width and 10px of height. */
 export interface Heat {
   page: string;

@@ -5,6 +5,8 @@ import type {
   AnalyticsSummary,
   CacheStats,
   FileMeta,
+  FindBy,
+  Found,
   Health,
   Heat,
   Layout,
@@ -193,6 +195,9 @@ export const api = {
     /** Where page was clicked, in one layout or any. */
     heat: (page: string, layout: Layout | '', from?: string, to?: string, signal?: AbortSignal) =>
       call<Heat>('GET', '/analytics/heat?' + range(from, to, { page, layout }), { signal }),
+    /** The visitors behind key in the summary's list by. */
+    find: (by: FindBy, key: string, from?: string, to?: string, signal?: AbortSignal) =>
+      call<Found>('GET', '/analytics/find?' + range(from, to, { by, key }), { signal }),
   },
 
   music: {

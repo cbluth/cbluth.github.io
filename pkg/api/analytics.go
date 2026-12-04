@@ -6,6 +6,7 @@ package api
 //	GET  /api/analytics/summary  ?from=YYYY-MM-DD&to=YYYY-MM-DD  (signed; default: 30 days)
 //	GET  /api/analytics/heat     ?page=/blog/&layout=phone&from=&to=  (signed): clicks to draw
 //	GET  /api/analytics/requests ?from=&to=  (signed): the request log, errors and probes
+//	GET  /api/analytics/find     ?by=click&key=theme&from=&to=  (signed): the visitors behind a count
 //
 // Pages send with navigator.sendBeacon as text/plain, so the Pages copy can send here with
 // no preflight. Dropped: other origins, bots, the admin's own visits, over 30 requests a
@@ -17,6 +18,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -149,4 +151,22 @@ func (s *server) analyticsHeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, heat)
+}
+
+func (s *server) analyticsFind(w http.ResponseWriter, r *http.Request) {
+	from, to, ok := analyticsRange(w, r)
+	if !ok {
+		return
+	}
+	by, key := r.URL.Query().Get("by"), r.URL.Query().Get("key")
+	if !slices.Contains(analytics.By, by) {
+		writeError(w, http.StatusBadRequest, "by: one of "+strings.Join(analytics.By, ", "))
+		return
+	}
+	out, err := s.cfg.Analytics.Find(from, to, by, key)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }
