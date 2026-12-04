@@ -1,12 +1,11 @@
-# site (/api + proxy to GitHub Pages) behind a Cloudflare Tunnel. Generic: inputs are env vars
-# (make up passes them; defaults below), all state is in $SITE_DIR, so copying the folder moves it:
-#   SITE_DIR   ./.site     data/        site's own: config.yaml (yours), tls/, server.key, overlay/ (made on first start)
-#                          cloudflared/ tunnel login and token (never mounted into site)
-#   SITE_HOST  cobin.io    public hostname the tunnel serves
+# The site (/api + the proxied GitHub Pages copy), on $SITE_BIND. Generic: what's in front of
+# it (a tunnel, a reverse proxy, a CDN) is the host's, in $SITE_DIR/compose.yaml, which
+# make up adds on top of this file when it exists (Readme: Run). Inputs are env vars (make up
+# passes them; defaults below), and all state is in $SITE_DIR, so copying the folder moves it:
+#   SITE_DIR   ./.site     data/  config.yaml (yours), tls/, server.key, overlay/ (made on first start)
 #   SITE_BIND  127.0.0.1:8080  host address for direct access to site
 #   SITE_URL / UPSTREAM    built into porch as its client -url and upstream defaults
-#   SITE_UID / SITE_GID    user the containers run as, so $SITE_DIR stays theirs (make up: id -u/-g)
-# Readme: Run.
+#   SITE_UID / SITE_GID    user the container runs as, so $SITE_DIR stays theirs (make up: id -u/-g)
 
 x-logging: &logging
   driver: json-file
@@ -37,45 +36,3 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-
-  cloudflared:
-    image: docker.io/cloudflare/cloudflared:latest
-    user: "${SITE_UID:-1000}:${SITE_GID:-1000}"
-    restart: unless-stopped
-    logging: *logging
-    deploy:
-      replicas: 1
-    command: [tunnel, --config, /etc/cloudflared/config.yaml, --loglevel, info, --output, json, run, --token-file, /etc/cloudflared/token]
-    configs:
-      - source: cloudflared
-        target: /etc/cloudflared/config.yaml
-    volumes:
-      - ${SITE_DIR:-./.site}/data/tls:/var/lib/site/tls:ro
-      - ${SITE_DIR:-./.site}/cloudflared/token:/etc/cloudflared/token:ro
-    sysctls:
-      # allow ICMP (ping, traceroute) to resources behind cloudflared
-      net.ipv4.ping_group_range: "${SITE_GID:-1000} ${SITE_GID:-1000}"
-    healthcheck:
-      # /ready is 200 only with an active connection to Cloudflare
-      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
-      start_period: 10s
-      interval: 10s
-      timeout: 5s
-      retries: 1
-    depends_on:
-      site:
-        condition: service_healthy
-
-configs:
-  cloudflared:
-    content: |
-      # the tunnel comes from --token-file
-      metrics: 0.0.0.0:2000   # /ready, for the healthcheck
-      no-autoupdate: true     # update the image instead
-      ingress:
-        - hostname: ${SITE_HOST:-cobin.io}
-          service: https://site:8080
-          originRequest:
-            originServerName: site
-            caPool: /var/lib/site/tls/site.crt  # verify site's self-signed cert; never noTLSVerify
-        - service: http_status:404

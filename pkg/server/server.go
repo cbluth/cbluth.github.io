@@ -126,7 +126,7 @@ func RunWith(log *slog.Logger, cfg config.Config, version string, opts Options) 
 			}
 			if kind := requestKind(r, status); kind != "" {
 				err := st.RecordRequest(analytics.Request{Kind: kind, Status: status, Method: r.Method,
-					Path: r.URL.RequestURI(), Site: r.Host, Country: r.Header.Get("CF-IPCountry"),
+					Path: r.URL.RequestURI(), Site: r.Host, Country: r.Header.Get(api.CountryHeader),
 					Agent: r.UserAgent()}, clientIP(r), time.Now())
 				if err != nil {
 					log.Warn("request log", "err", err)
@@ -197,7 +197,7 @@ func RunWith(log *slog.Logger, cfg config.Config, version string, opts Options) 
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           logRequests(log, mux, record),
+		Handler:           fromProxy(cfg.Proxy, logRequests(log, mux, record)),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug), // TLS handshake noise
 		ReadHeaderTimeout: 5 * time.Second,
@@ -274,6 +274,28 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
+// fromProxy takes the visitor's address and country from the headers the proxy in front of
+// the site adds (config proxy), if set: the address becomes the request's RemoteAddr, the
+// country api.CountryHeader. A country header a visitor sends is dropped either way.
+func fromProxy(p config.Proxy, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		country := ""
+		if p.CountryHeader != "" {
+			country = r.Header.Get(p.CountryHeader)
+		}
+		r.Header.Del(api.CountryHeader)
+		if country != "" {
+			r.Header.Set(api.CountryHeader, country)
+		}
+		if p.IPHeader != "" {
+			if ip := net.ParseIP(strings.TrimSpace(r.Header.Get(p.IPHeader))); ip != nil {
+				r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // requestKind is how the request log files a finished request, or "" to leave it out: what
 // the site's own pages ask and are expected to be refused (a visitor's whoami, the comments
 // of a post while they're off) isn't kept, probes always are.
@@ -320,11 +342,8 @@ func upload(r *http.Request) bool {
 		(r.Method == http.MethodPost && r.URL.Path == "/api/sealed")
 }
 
-// clientIP prefers the visitor IP Cloudflare adds over cloudflared's address.
+// clientIP is the visitor's address (set from the proxy's header by fromProxy), without the port.
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
-		return ip
-	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host // without the port: one client, however many connections
 	}

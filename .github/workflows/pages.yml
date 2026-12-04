@@ -43,16 +43,16 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-  # Once GitHub serves this commit, empty the site's cache, then Cloudflare's, so cobin.io picks it up.
-  # Repo secrets (each step skipped if unset):
-  #   SITE_API_KEY_PEM: a private key from `site keygen` (its public key in compose.yaml api.public_keys)
-  #   CF_API_TOKEN (Zone → Cache Purge) and CF_ZONE_ID
+  # Once GitHub serves this commit, empty the site's cache, then the CDN's in front of it, so the
+  # site picks it up. Repo secrets (each step skipped if unset):
+  #   SITE_API_KEY_PEM: a private key from `porch keygen` (its public key in config.yaml api.public_keys)
+  #   PURGE_URL and PURGE_TOKEN: the CDN's purge-everything URL and its bearer token (make purge)
   purge:
     needs: deploy
     runs-on: ubuntu-latest
     env:
-      CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
-      CF_ZONE_ID: ${{ secrets.CF_ZONE_ID }}
+      PURGE_URL: ${{ secrets.PURGE_URL }}
+      PURGE_TOKEN: ${{ secrets.PURGE_TOKEN }}
       SITE_API_KEY_PEM: ${{ secrets.SITE_API_KEY_PEM }}
     steps:
       - uses: actions/checkout@v4

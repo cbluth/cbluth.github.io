@@ -44,7 +44,7 @@ func TestBrowserLogin(t *testing.T) {
 	start := func() (id, code, poll string) {
 		rec := do("POST", "/api/login", "", func(r *http.Request) {
 			r.Header.Set("User-Agent", "TestBrowser/1")
-			r.Header.Set("CF-Connecting-IP", "203.0.113.7")
+			r.RemoteAddr = "203.0.113.7:1234"
 		})
 		var out struct{ ID, Code, Poll string }
 		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &out) != nil {

@@ -24,7 +24,7 @@ import (
 // Conditions go in the query, which plain signed requests sign (headers like
 // If-Match they don't): ?new = only if it doesn't exist, ?if=SHA = only if the
 // file's sha256 starts with SHA (12+ hex chars; its ETag works too).
-// Cloudflare may still serve its cached copy of <path> until purged.
+// A CDN in front of the site may still serve its cached copy of <path> until purged.
 
 func (s *server) files(w http.ResponseWriter) bool {
 	if s.cfg.Overlay == nil {
