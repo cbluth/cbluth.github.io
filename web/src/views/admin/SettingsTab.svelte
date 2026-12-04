@@ -68,6 +68,12 @@
       title: 'Analytics',
       fields: [
         { key: 'analytics', label: 'Record visits', kind: 'toggle' },
+        {
+          key: 'request_log',
+          label: 'Log errors and attacks',
+          kind: 'toggle',
+          hint: 'Analytics → Requests. Only requests that look like attacks keep their IP address.',
+        },
         { key: 'analytics_keep_days', label: 'Keep', kind: 'number', unit: 'days', min: 1, max: 3650 },
         { key: 'analytics_origins', label: 'Other sites that may send', kind: 'list', hint: 'One per line, like https://example.com. The Pages copy always may.' },
       ],

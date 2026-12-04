@@ -3,8 +3,18 @@
   // front of views, on one scale; hover a day for its numbers, or open the table.
   import { day } from '../../lib/format';
 
-  let { from, to, days }: { from: string; to: string; days: { date: string; views: number; visitors: number }[] } =
-    $props();
+  let {
+    from,
+    to,
+    days,
+    names = ['Visitors', 'Views'],
+  }: {
+    from: string;
+    to: string;
+    days: { date: string; views: number; visitors: number }[];
+    names?: [front: string, back: string]; // what visitors (in front) and views count
+  } = $props();
+  const [front, back] = $derived(names);
 
   const H = 128; // plot height, px
   const GAP = 2; // between bars
@@ -35,11 +45,11 @@
 <figure>
   <figcaption>
     Per day
-    <span class="key"><i class="sw visitors"></i>Visitors</span>
-    <span class="key"><i class="sw views"></i>Views</span>
+    <span class="key"><i class="sw visitors"></i>{front}</span>
+    <span class="key"><i class="sw views"></i>{back}</span>
   </figcaption>
   <div class="plot" bind:clientWidth={W}>
-    <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="Visitors and views per day, {from} to {to}">
+    <svg width={W} height={H} viewBox="0 0 {W} {H}" role="img" aria-label="{front} and {back.toLowerCase()} per day, {from} to {to}">
       <line class="grid" x1="0" x2={W} y1="0.5" y2="0.5" />
       {#each rows as r, i (r.date)}
         {#if r.views}
@@ -67,7 +77,7 @@
         style:left="{((hover + 0.5) / rows.length) * 100}%"
         style:translate={hover < rows.length / 4 ? '-1rem' : hover > (rows.length * 3) / 4 ? 'calc(-100% + 1rem)' : '-50%'}
       >
-        <strong>{day(r.date)}</strong><br />{r.visitors} visitors · {r.views} views
+        <strong>{day(r.date)}</strong><br />{r.visitors} {front.toLowerCase()} · {r.views} {back.toLowerCase()}
       </div>
     {/if}
   </div>
@@ -75,12 +85,12 @@
   <details>
     <summary>As a table</summary>
     <table class="table">
-      <thead><tr><th>Day</th><th>Visitors</th><th>Views</th></tr></thead>
+      <thead><tr><th>Day</th><th>{front}</th><th>{back}</th></tr></thead>
       <tbody>
         {#each rows.filter((r) => r.views).reverse() as r (r.date)}
-          <tr><td>{day(r.date)}</td><td data-label="Visitors">{r.visitors}</td><td data-label="Views">{r.views}</td></tr>
+          <tr><td>{day(r.date)}</td><td data-label={front}>{r.visitors}</td><td data-label={back}>{r.views}</td></tr>
         {:else}
-          <tr><td colspan="3" class="muted">no views yet</td></tr>
+          <tr><td colspan="3" class="muted">none yet</td></tr>
         {/each}
       </tbody>
     </table>

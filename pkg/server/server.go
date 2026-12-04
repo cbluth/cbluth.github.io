@@ -95,6 +95,7 @@ func RunWith(log *slog.Logger, cfg config.Config, version string, opts Options) 
 	if u, err := url.Parse(upstream); err == nil && u.Host != "" {
 		pages = []string{u.Scheme + "://" + u.Host}
 	}
+	var record func(*http.Request, int) // a finished request, for the request log; nil: none
 	// what the admin panel changes (Settings tab), over config.yaml's values
 	settingsFile := ""
 	if cfg.DataDir != "" {
@@ -119,6 +120,19 @@ func RunWith(log *slog.Logger, cfg config.Config, version string, opts Options) 
 		defer st.Close()
 		apiCfg.Analytics, apiCfg.AnalyticsOrigins = st, pages
 		live.OnChange(func(v settings.Settings) { st.SetKeep(v.AnalyticsKeepDays) })
+		record = func(r *http.Request, status int) { // the request log (pkg/analytics/requests.go)
+			if !live.Get().RequestLog {
+				return
+			}
+			if kind := requestKind(r, status); kind != "" {
+				err := st.RecordRequest(analytics.Request{Kind: kind, Status: status, Method: r.Method,
+					Path: r.URL.RequestURI(), Site: r.Host, Country: r.Header.Get("CF-IPCountry"),
+					Agent: r.UserAgent()}, clientIP(r), time.Now())
+				if err != nil {
+					log.Warn("request log", "err", err)
+				}
+			}
+		}
 	}
 	files, err := overlay.Open(cfg.Overlay.Dir)
 	if err != nil {
@@ -183,7 +197,7 @@ func RunWith(log *slog.Logger, cfg config.Config, version string, opts Options) 
 
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           logRequests(log, mux),
+		Handler:           logRequests(log, mux, record),
 		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug), // TLS handshake noise
 		ReadHeaderTimeout: 5 * time.Second,
@@ -260,7 +274,22 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-func logRequests(log *slog.Logger, next http.Handler) http.Handler {
+// requestKind is how the request log files a finished request, or "" to leave it out: what
+// the site's own pages ask and are expected to be refused (a visitor's whoami, the comments
+// of a post while they're off) isn't kept, probes always are.
+func requestKind(r *http.Request, status int) string {
+	kind := analytics.Kind(r.URL.Path, status)
+	if kind == "" || kind == "probe" {
+		return kind
+	}
+	if r.Header.Get("X-Site-Browser") != "" ||
+		(status == http.StatusNotFound && r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/comments")) {
+		return ""
+	}
+	return kind
+}
+
+func logRequests(log *slog.Logger, next http.Handler, record func(*http.Request, int)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		if upload(r) { // big bodies on slow links: past ReadTimeout and WriteTimeout
@@ -277,6 +306,9 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 			"duration", time.Since(start),
 			"client", clientIP(r),
 		)
+		if record != nil {
+			record(r, rec.status)
+		}
 	})
 }
 
@@ -292,6 +324,9 @@ func upload(r *http.Request) bool {
 func clientIP(r *http.Request) string {
 	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
 		return ip
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host // without the port: one client, however many connections
 	}
 	return r.RemoteAddr
 }
@@ -343,6 +378,7 @@ func settingsDefaults(cfg config.Config) settings.Settings {
 		Comments:          !cfg.Comments.Off,
 		CommentCheck:      "off",
 		CommentWorkBits:   18,
+		RequestLog:        true,
 		Analytics:         !cfg.Analytics.Off,
 		AnalyticsKeepDays: int(clamp(keep, 1, 3650)),
 		AnalyticsOrigins:  origins,

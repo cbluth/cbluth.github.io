@@ -114,6 +114,38 @@ export interface Count {
   n: number;
 }
 
+/** A logged request (pkg/analytics/requests.go). */
+export interface LoggedRequest {
+  at: number;
+  kind: 'probe' | 'error' | 'not_found' | 'auth' | 'limited' | 'bad';
+  status: number;
+  method: string;
+  path: string;
+  site: string;
+  client: string; // a hash that changes daily, as analytics' visitors
+  ip?: string; // probes only
+  c?: string; // country
+  agent?: string;
+}
+
+/** GET /api/analytics/requests */
+export interface RequestSummary {
+  from: string;
+  to: string;
+  total: number;
+  clients: number;
+  dropped: number;
+  days: { date: string; total: number; probes: number }[] | null;
+  kinds: Count[];
+  statuses: Count[];
+  paths: Count[];
+  probes: Count[];
+  ips: Count[];
+  countries: Count[];
+  agents: Count[];
+  recent: LoggedRequest[];
+}
+
 /** GET /api/analytics/summary */
 export interface AnalyticsSummary {
   from: string;
@@ -159,6 +191,7 @@ export interface Settings {
   comment_answer: string;
   analytics: boolean;
   analytics_keep_days: number;
+  request_log: boolean;
   analytics_origins: string[];
   upload_max_mb: number;
   cache_seconds: number;

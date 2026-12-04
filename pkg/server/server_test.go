@@ -2,6 +2,7 @@ package server
 
 import (
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -54,6 +55,33 @@ func TestSiteURL(t *testing.T) {
 		a, _ := net.ResolveTCPAddr("tcp", addr)
 		if got := siteURL(a, true); got != want {
 			t.Errorf("%s: %s", addr, got)
+		}
+	}
+}
+
+func TestRequestKind(t *testing.T) {
+	req := func(method, target string, page bool) *http.Request {
+		r := httptest.NewRequest(method, target, nil)
+		if page {
+			r.Header.Set("X-Site-Browser", "1")
+		}
+		return r
+	}
+	for _, c := range []struct {
+		r      *http.Request
+		status int
+		want   string
+	}{
+		{req("GET", "/wp-admin/", false), 404, "probe"},
+		{req("GET", "/.env", true), 404, "probe"},            // a probe, whatever it claims
+		{req("GET", "/api/whoami", true), 401, ""},           // a visitor's page asking: expected
+		{req("GET", "/api/whoami", false), 401, "auth"},      // someone else
+		{req("GET", "/api/blog/p/comments", false), 404, ""}, // comments are off
+		{req("GET", "/blog/gone/", false), 404, "not_found"},
+		{req("GET", "/blog/", false), 200, ""},
+	} {
+		if got := requestKind(c.r, c.status); got != c.want {
+			t.Errorf("%s %s %d: %q, want %q", c.r.Method, c.r.URL, c.status, got, c.want)
 		}
 	}
 }

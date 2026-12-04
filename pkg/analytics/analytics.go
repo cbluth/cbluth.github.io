@@ -148,9 +148,14 @@ type Store struct {
 
 	mu   sync.Mutex
 	keep int
-	day  string // the open file's day
-	f    *os.File
-	salt []byte // today's
+
+	// the request log (requests.go): today's file, its lines, and those past MaxRequests
+	reqDay           string
+	reqFile          *os.File
+	reqN, reqDropped int
+	day              string // the open file's day
+	f                *os.File
+	salt             []byte // today's
 }
 
 // Open keeps events in dir, keepDays days (0: 90).
@@ -301,6 +306,10 @@ func (s *Store) Each(from, to string, fn func(Line)) error {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.reqFile != nil {
+		s.reqFile.Close()
+		s.reqFile, s.reqDay = nil, ""
+	}
 	if s.f == nil {
 		return nil
 	}

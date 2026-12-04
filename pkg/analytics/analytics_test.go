@@ -81,6 +81,7 @@ func TestHeat(t *testing.T) {
 		{T: "click", P: "/", K: "b", X: 1, Y: 5, VW: "phone"},
 		{T: "click", P: "/", K: "c", X: 0.1, Y: 5, VW: "desktop"},
 		{T: "click", P: "/x/", K: "d", X: 0.1, Y: 5, VW: "phone"},
+		{T: "click", P: "/", VW: "phone"}, // no place (0, 0): left out
 	}, Client{Site: "cobin.io", IP: "1.2.3.4", Agent: "ua"}, now)
 	h, err := s.Heat("2026-12-03", "2026-12-03", "/", "phone")
 	if err != nil || h.Clicks != 3 || len(h.Points) != 2 || h.Targets[0] != (Count{"a", 2}) {

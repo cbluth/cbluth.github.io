@@ -227,7 +227,9 @@ func (s *Store) Heat(from, to, page, layout string) (Heat, error) {
 	bins := map[[2]int]int{}
 	targets := counter{}
 	err := s.Each(from, to, func(l Line) {
-		if l.T != "click" || l.P != page || l.VW == "" || layout != "" && l.VW != layout { // no layout: from the keyboard
+		// no layout: from the keyboard; at 0,0 exactly: a click with no place (stored before the
+		// page left those out), not a tap in the corner
+		if l.T != "click" || l.P != page || l.VW == "" || layout != "" && l.VW != layout || l.X == 0 && l.Y == 0 {
 			return
 		}
 		out.Clicks++
