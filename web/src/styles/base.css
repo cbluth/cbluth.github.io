@@ -1,0 +1,49 @@
+/* Base: element defaults every view relies on. Component looks live in their .svelte files. */
+*, *::before, *::after { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html { scroll-behavior: smooth; scroll-padding-top: var(--bar-height); }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: var(--font);
+  transition: background-color .4s, color .4s;
+}
+
+#app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+a { color: var(--accent); text-underline-offset: 3px; }
+
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+h1 { margin: 0 0 1.25rem; font-size: clamp(1.7rem, 5vw, 2.2rem); line-height: 1.15; letter-spacing: -.01em; }
+
+/* the small uppercase section label */
+h2 {
+  margin: 0 0 1.25rem;
+  font-size: .8rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: .12em;
+  color: var(--muted);
+}
+
+.muted { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, html { transition: none !important; animation: none !important; scroll-behavior: auto; }
+}
+
+@media print {
+  [theme] { --bg: #fff; --bg2: #ddd; --fg: #000; --muted: #444; --accent: #000; }
+}
