@@ -1,0 +1,38 @@
+# The site (/api + the proxied GitHub Pages copy), on $SITE_BIND. Generic: what's in front of
+# it (a tunnel, a reverse proxy, a CDN) is the host's, in $SITE_DIR/compose.yaml, which
+# make up adds on top of this file when it exists (Readme: Run). Inputs are env vars (make up
+# passes them; defaults below), and all state is in $SITE_DIR, so copying the folder moves it:
+#   SITE_DIR   ./.site     data/  config.yaml (yours), tls/, server.key, overlay/ (made on first start)
+#   SITE_BIND  127.0.0.1:8080  host address for direct access to site
+#   SITE_URL / UPSTREAM    built into porch as its client -url and upstream defaults
+#   SITE_UID / SITE_GID    user the container runs as, so $SITE_DIR stays theirs (make up: id -u/-g)
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  site:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-dev}
+        SITE_URL: ${SITE_URL:-https://cobin.io}
+        UPSTREAM: ${UPSTREAM:-https://cbluth.github.io}
+      dockerfile: site.Containerfile
+    user: "${SITE_UID:-1000}:${SITE_GID:-1000}"
+    restart: unless-stopped
+    logging: *logging
+    command: ["-config", "/var/lib/site/config.yaml"]
+    volumes:
+      - ${SITE_DIR:-./.site}/data:/var/lib/site
+      - ${SITE_DIR:-./.site}/data/config.yaml:/var/lib/site/config.yaml:ro # site can't rewrite its own keys
+    ports:
+      - ${SITE_BIND:-127.0.0.1:8080}:8080
+    healthcheck:
+      test: ["CMD", "/porch", "-config", "/var/lib/site/config.yaml", "-healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3

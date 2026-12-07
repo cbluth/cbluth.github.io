@@ -1,0 +1,52 @@
+# On each push to main (make publish), build porch for each platform (make release) and publish
+# it as the next GitHub release, v$SERIES.N, which https://cobin.io/porch-install.sh installs
+# from; only the newest $KEEP releases (and their tags) are kept, like main's newest commits.
+# For a new series (v0.2.0, v1.0.0), change SERIES.
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release # one at a time, in order: each takes the next number
+
+env:
+  SERIES: "0.1"
+  KEEP: 3
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: next version
+        run: |
+          last=$(gh release list --limit 100 --json tagName -q '.[].tagName' |
+            sed -n "s/^v${SERIES//./\\.}\.\([0-9][0-9]*\)$/\1/p" | sort -n | tail -1)
+          echo "VERSION=v$SERIES.$(( ${last:--1} + 1 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make release VERSION="$VERSION"
+      - name: publish
+        run: |
+          gh release create "$VERSION" release/* --target "$GITHUB_SHA" --title "porch $VERSION" \
+            --notes "Install: \`curl -fsSL https://cobin.io/porch-install.sh | sh\`"
+      - name: keep the newest ${{ env.KEEP }}
+        run: |
+          gh release list --limit 100 --json tagName -q '.[].tagName' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' |
+            sort -V | head -n -"$KEEP" | while read -r tag; do
+              echo "deleting $tag"
+              gh release delete "$tag" --cleanup-tag --yes
+            done
