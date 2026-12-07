@@ -120,6 +120,7 @@ func New(cfg Config) http.Handler {
 		mux.Handle("GET /api/analytics/heat", s.signed(s.analyticsHeat))
 		mux.Handle("GET /api/analytics/requests", s.signed(s.analyticsRequests))
 		mux.Handle("GET /api/analytics/find", s.signed(s.analyticsFind))
+		mux.Handle("GET /api/analytics/page", s.signed(s.analyticsPage))
 	}
 	if cfg.Comments != nil {
 		mux.HandleFunc("GET /api/blog/{slug}/comments", s.listComments)

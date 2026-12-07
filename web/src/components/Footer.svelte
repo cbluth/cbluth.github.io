@@ -1,5 +1,6 @@
 <script lang="ts">
   import { href, router } from '../lib/router.svelte';
+  import PageStats from './PageStats.svelte';
 
   const year = new Date().getFullYear();
   // on the about page, the heart is a quiet way into admin (which isn't in the nav)
@@ -7,6 +8,7 @@
 </script>
 
 <footer>
+  <PageStats />
   Built with {#if secret}<a href={href({ view: 'admin' })} title="Admin">♥</a>{:else}♥{/if}
   in Amsterdam, NL · © {year}
 </footer>

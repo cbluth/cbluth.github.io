@@ -48,9 +48,11 @@
     }
     try {
       auth = { s: 'in', me: await api.whoami() };
+      device.note(true);
     } catch (e) {
       if (again && e instanceof ApiError && (await device.resume())) return check(false); // a remembered browser
       auth = e instanceof ApiError ? { s: 'signed-out' } : { s: 'offline' };
+      if (e instanceof ApiError) device.note(false);
     }
   }
   $effect(() => {

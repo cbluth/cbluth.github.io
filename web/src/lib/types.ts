@@ -218,6 +218,21 @@ export interface Profile {
   trail: { at: number; t: string; p: string; k?: string; v?: number; match?: boolean }[];
 }
 
+/** GET /api/analytics/page: one page over some days. */
+export interface PageStats {
+  page: string;
+  from: string;
+  to: string;
+  views: number;
+  visitors: number;
+  readings: number; // visits with time on the page
+  seconds: number; // per reading, on average
+  depth: number; // percent, on average
+  referrers: Count[];
+  clicks: Count[];
+  days: { date: string; views: number; visitors: number }[];
+}
+
 /** GET /api/analytics/find */
 export interface Found {
   by: FindBy;
