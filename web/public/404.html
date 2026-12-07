@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Not found · Cobin.io</title>
+  <!-- GitHub Pages answers every missing path with this page: the tag makes any
+       cobin.io/pkg/... import path resolve to the repo (go reads it from a 404 too) -->
+  <meta name="go-import" content="cobin.io git https://github.com/cbluth/cbluth.github.io">
+  <script>
+    // a browser on a Go package path (cobin.io/pkg/qr): its docs on pkg.go.dev
+    // (go get reads the meta tag above and never runs this)
+    const p = location.pathname.replace(/\/+$/, '');
+    if (/^\/(pkg|cmd)(\/|$)/.test(p)) {
+      const pkg = p === '/pkg' || p === '/cmd' ? '' : p; // the folders alone: the module's page
+      location.replace('https://pkg.go.dev/cobin.io' + pkg);
+    }
+  </script>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; background: #1e1e1e; color: #ddd; display: grid; place-items: center; min-height: 90vh; margin: 0; }
+    a { color: #fff; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Not found</h1>
+    <p>Looking for Go docs? <a href="https://pkg.go.dev/cobin.io">pkg.go.dev/cobin.io</a></p>
+    <p><a href="/">Go to the home page →</a></p>
+  </main>
+</body>
+</html>
