@@ -5,12 +5,29 @@
   // Otherwise it also shows a QR code: a signed-in phone that opens it approves this browser.
   import Button from '../../components/Button.svelte';
   import { api } from '../../lib/api';
+  import * as device from '../../lib/device';
   import type { LoginStart } from '../../lib/types';
   import { errorText, type Say } from './status';
 
   let { onSignedIn, say, pair }: { onSignedIn: () => void; say: Say; pair?: string } = $props();
 
   let login = $state<LoginStart | null>(null);
+  let canRemember = $state(false);
+  let remember = $state(true); // this browser, once signed in (lib/device.ts)
+  $effect(() => {
+    device.supported().then((ok) => (canRemember = ok));
+  });
+
+  async function done() {
+    if (canRemember && remember) {
+      try {
+        await device.remember();
+      } catch (e) {
+        say('Signed in, but not remembered: ' + errorText(e));
+      }
+    }
+    onSignedIn();
+  }
   const command = $derived(login ? `porch login ${login.code}` : '');
 
   async function start() {
@@ -36,7 +53,7 @@
     const check = async () => {
       try {
         const r = await api.login.poll(id, poll, ctl.signal);
-        if (r === 'ok') return onSignedIn();
+        if (r === 'ok') return done();
         if (r === 'expired') {
           login = null;
           return say('That code expired. Sign in again.');
@@ -74,6 +91,12 @@
 {:else}
   <Button onclick={start}>Sign in</Button>
 {/if}
+{#if canRemember}
+  <label class="remember">
+    <input type="checkbox" bind:checked={remember} />
+    Remember this browser <span class="muted">(signs in again by itself; only on your own devices)</span>
+  </label>
+{/if}
 {#if login && !pair}
   {#if login.svg}
     <p>Scan with a phone that's signed in here:</p>
@@ -98,6 +121,11 @@
   }
   code {
     font-family: var(--mono);
+  }
+  .remember {
+    display: block;
+    margin: 0.75rem 0;
+    font-size: 0.9rem;
   }
   .qr {
     width: min(14rem, 70vw);

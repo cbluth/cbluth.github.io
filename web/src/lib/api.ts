@@ -4,6 +4,7 @@
 import type {
   AnalyticsSummary,
   CacheStats,
+  Device,
   FileMeta,
   FindBy,
   Found,
@@ -129,6 +130,17 @@ export const api = {
     },
   },
   logout: () => call<{ status: string }>('POST', '/logout'),
+
+  /** Remembered browsers (pkg/api/devices.go): see lib/device.ts. */
+  devices: {
+    add: (key: string, name: string) => call<{ id: string }>('POST', '/devices', { json: { key, name } }),
+    list: (signal?: AbortSignal) =>
+      call<{ devices: Device[] }>('GET', '/devices', { signal }).then((r) => r.devices),
+    forget: (id: string) => call<unknown>('DELETE', '/devices/' + encodeURIComponent(id)),
+    challenge: () => call<{ nonce: string }>('POST', '/devices/challenge').then((r) => r.nonce),
+    signIn: (id: string, nonce: string, sig: string) =>
+      request('POST', '/devices/signin', { json: { id, nonce, sig } }).then((r) => r.ok),
+  },
 
   files: {
     list: (signal?: AbortSignal) =>

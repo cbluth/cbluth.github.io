@@ -89,6 +89,17 @@ func (l *logins) sessionEnd(r *http.Request) time.Time {
 	return time.Time{}
 }
 
+// sessionStart is when r's browser session began (zero if none).
+func (l *logins) sessionStart(r *http.Request) time.Time {
+	id := sessionID(r)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if b := l.browsers[id]; b != nil {
+		return b.created
+	}
+	return time.Time{}
+}
+
 func (s *server) pairStart(w http.ResponseWriter, r *http.Request) {
 	var until time.Time
 	if fromBrowser(r) {

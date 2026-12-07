@@ -35,6 +35,17 @@ export interface Session {
   current: boolean;
 }
 
+/** A remembered browser (pkg/api/devices.go). Times are Unix seconds. */
+export interface Device {
+  id: string;
+  who: string;
+  name: string;
+  agent: string;
+  ip: string; // where it last signed in from
+  created: number;
+  used: number;
+}
+
 /** One cached URL (pkg/proxy.CacheEntry). */
 export interface CacheEntry {
   path: string;

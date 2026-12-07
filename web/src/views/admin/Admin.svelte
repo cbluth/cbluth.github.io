@@ -15,6 +15,7 @@
   import PhonePair from './PhonePair.svelte';
   import SessionsTab from './SessionsTab.svelte';
   import SettingsTab from './SettingsTab.svelte';
+  import * as device from '../../lib/device';
   import SignIn from './SignIn.svelte';
   import { errorText } from './status';
   import Tabs from './Tabs.svelte';
@@ -40,7 +41,7 @@
   const tabs = ADMIN_TABS.map((id) => ({ id, label: id[0]!.toUpperCase() + id.slice(1) }));
   const pick = (t: AdminTab) => t !== tab && router.go(href({ view: 'admin', tab: t }), true);
 
-  async function check() {
+  async function check(again = true) {
     if (onPages()) {
       auth = { s: 'elsewhere' };
       return;
@@ -48,6 +49,7 @@
     try {
       auth = { s: 'in', me: await api.whoami() };
     } catch (e) {
+      if (again && e instanceof ApiError && (await device.resume())) return check(false); // a remembered browser
       auth = e instanceof ApiError ? { s: 'signed-out' } : { s: 'offline' };
     }
   }
@@ -73,6 +75,7 @@
   });
 
   async function signOut() {
+    await device.forget(); // or it would sign straight back in
     try {
       await api.logout();
       say('Signed out.');

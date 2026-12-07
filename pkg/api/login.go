@@ -77,6 +77,8 @@ type logins struct {
 	browsers map[string]*browser  // by sha256(token)
 	pairs    map[string]*pair     // QR codes (pair.go), by token
 	claimed  map[string]time.Time // used claim links (claim.go): nonce -> expiry
+	devices  map[string]*device   // remembered browsers (devices.go), by id
+	nonces   map[string]time.Time // their sign-in challenges -> expiry
 }
 
 // setTTL changes how long new sign-ins last.
@@ -89,6 +91,7 @@ func (l *logins) setTTL(ttl time.Duration) {
 func newLogins(ttl time.Duration, dir string) *logins {
 	l := &logins{ttl: ttl, dir: dir, pending: map[string]*login{}, byCode: map[string]*login{}, browsers: map[string]*browser{}, pairs: map[string]*pair{}, claimed: map[string]time.Time{}}
 	l.load()
+	l.loadDevices()
 	return l
 }
 

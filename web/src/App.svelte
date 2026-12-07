@@ -2,6 +2,8 @@
   import Footer from './components/Footer.svelte';
   import Header from './components/Header.svelte';
   import PagesBanner from './components/PagesBanner.svelte';
+  import { onPages } from './lib/blog';
+  import * as device from './lib/device';
   import { router, section } from './lib/router.svelte';
   import About from './views/About.svelte';
   import Apps from './views/Apps.svelte';
@@ -14,6 +16,10 @@
   import Write from './views/blog/Write.svelte';
 
   $effect(() => router.start());
+  // a remembered browser whose session ran out: signed in again (so its visits aren't counted)
+  $effect(() => {
+    if (!onPages()) device.resume();
+  });
 
   const current = $derived(section(router.route));
 

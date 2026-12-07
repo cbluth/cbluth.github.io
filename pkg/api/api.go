@@ -75,6 +75,7 @@ type server struct {
 
 	analyticsLimit rateLimit
 	commentLimit   rateLimit
+	deviceLimit    rateLimit         // remembered browsers' sign-ins (devices.go)
 	checker        *comments.Checker // the comment check's challenges
 }
 
@@ -85,7 +86,7 @@ func New(cfg Config) http.Handler {
 	}
 	mux := http.NewServeMux()
 	s := &server{cfg: cfg, started: time.Now(), mux: mux, analyticsLimit: rateLimit{n: 30},
-		commentLimit: rateLimit{n: 3}, checker: comments.NewChecker()}
+		commentLimit: rateLimit{n: 3}, deviceLimit: rateLimit{n: 10}, checker: comments.NewChecker()}
 
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("/api/health", methodNotAllowed("GET, HEAD"))
@@ -147,6 +148,11 @@ func New(cfg Config) http.Handler {
 		mux.Handle("DELETE /api/login/pair/{token}", s.signed(s.pairDecline))
 		mux.HandleFunc("POST /api/logout", s.logout)
 		mux.Handle("GET /api/sessions", s.signed(s.listSessions))
+		mux.Handle("POST /api/devices", s.signed(s.deviceAdd))
+		mux.Handle("GET /api/devices", s.signed(s.deviceList))
+		mux.Handle("DELETE /api/devices/{id}", s.signed(s.deviceForget))
+		mux.HandleFunc("POST /api/devices/challenge", s.deviceChallenge)
+		mux.HandleFunc("POST /api/devices/signin", s.deviceSignIn)
 		mux.Handle("DELETE /api/sessions/{id}", s.signed(s.revokeSession))
 	}
 	if cfg.Settings != nil {
