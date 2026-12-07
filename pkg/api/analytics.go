@@ -8,6 +8,7 @@ package api
 // summary, heat and find leave out likely bots (analytics.Bots) unless ?bots=1.
 //	GET  /api/analytics/heat     ?page=/blog/&layout=phone&from=&to=  (signed): clicks to draw
 //	GET  /api/analytics/requests ?from=&to=  (signed): the request log, errors and probes
+//	GET  /api/analytics/page     ?page=/blog/x/&from=&to=  (signed): one page, for the footer
 //	GET  /api/analytics/find     ?by=click&key=theme&from=&to=  (signed): the visitors behind a count
 //
 // Pages send with navigator.sendBeacon as text/plain, so the Pages copy can send here with
@@ -194,4 +195,27 @@ func (s *server) skipBots(r *http.Request, from, to string) (analytics.Bots, err
 		return nil, nil
 	}
 	return s.cfg.Analytics.Bots(from, to)
+}
+
+func (s *server) analyticsPage(w http.ResponseWriter, r *http.Request) {
+	from, to, ok := analyticsRange(w, r)
+	if !ok {
+		return
+	}
+	page := r.URL.Query().Get("page")
+	if page == "" {
+		writeError(w, http.StatusBadRequest, "page: which page")
+		return
+	}
+	skip, err := s.skipBots(r, from, to)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out, err := s.cfg.Analytics.Page(from, to, page, skip)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

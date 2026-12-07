@@ -14,6 +14,7 @@ import type {
   LoginInfo,
   LoginStart,
   PairStart,
+  PageStats,
   PairStatus,
   RequestSummary,
   Post,
@@ -210,6 +211,9 @@ export const api = {
     /** Where page was clicked, in one layout or any. */
     heat: (page: string, layout: Layout | '', from?: string, to?: string, signal?: AbortSignal, bots = false) =>
       call<Heat>('GET', '/analytics/heat?' + range(from, to, { page, layout, ...withBots(bots) }), { signal }),
+    /** One page's views, reading and clicks (likely bots left out). */
+    page: (page: string, from?: string, to?: string, signal?: AbortSignal) =>
+      call<PageStats>('GET', '/analytics/page?' + range(from, to, { page }), { signal }),
     /** The visitors behind key in the summary's list by. */
     find: (by: FindBy, key: string, from?: string, to?: string, signal?: AbortSignal, bots = false) =>
       call<Found>('GET', '/analytics/find?' + range(from, to, { by, key, ...withBots(bots) }), { signal }),

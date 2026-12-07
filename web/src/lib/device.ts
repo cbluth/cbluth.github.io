@@ -89,6 +89,37 @@ async function signIn(s: Saved): Promise<boolean> {
   return false;
 }
 
+// A note that this browser has signed in here: without it, signedIn doesn't ask, so visitors'
+// pages make no extra request. (The session cookie is HttpOnly: pages can't see it.)
+const HINT = 'porch-admin';
+/** Note whether this browser is signed in (Admin, on each check). */
+export function note(yes: boolean) {
+  try {
+    if (yes) localStorage.setItem(HINT, '1');
+    else localStorage.removeItem(HINT);
+  } catch {
+    // storage off
+  }
+}
+const noted = () => {
+  try {
+    return localStorage.getItem(HINT) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** Whether this browser is signed in, signing a remembered one in again if need be. */
+export async function signedIn(): Promise<boolean> {
+  if (!noted() && !(await load())) return false;
+  try {
+    await api.whoami();
+    return true;
+  } catch {
+    return resume();
+  }
+}
+
 let resumed: Promise<boolean> | null = null;
 
 /** Make sure a remembered browser is signed in: true if it is now. Callers at once share one try. */
