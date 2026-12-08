@@ -8,6 +8,7 @@ import type {
   FileMeta,
   FindBy,
   Found,
+  FoundRequests,
   Health,
   Heat,
   Layout,
@@ -16,6 +17,7 @@ import type {
   PairStart,
   PageStats,
   PairStatus,
+  RequestBy,
   RequestSummary,
   Post,
   Session,
@@ -217,6 +219,9 @@ export const api = {
     /** The visitors behind key in the summary's list by. */
     find: (by: FindBy, key: string, from?: string, to?: string, signal?: AbortSignal, bots = false) =>
       call<Found>('GET', '/analytics/find?' + range(from, to, { by, key, ...withBots(bots) }), { signal }),
+    /** The clients behind key in the request log's list by. */
+    findRequests: (by: RequestBy, key: string, from?: string, to?: string, signal?: AbortSignal) =>
+      call<FoundRequests>('GET', '/analytics/requests/find?' + range(from, to, { by, key }), { signal }),
   },
 
   music: {

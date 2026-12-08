@@ -67,3 +67,30 @@ func TestRequests(t *testing.T) {
 		t.Fatalf("recent: %+v", r.Recent)
 	}
 }
+
+func TestFindRequests(t *testing.T) {
+	s, _ := Open(t.TempDir(), 0)
+	defer s.Close()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	ua := "Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0"
+	s.RecordRequest(Request{Kind: "robots", Status: 200, Method: "GET", Path: "/robots.txt", Agent: ua}, "1.2.3.4", now)
+	s.RecordRequest(Request{Kind: "trap", Status: 404, Method: "GET", Path: "/pumpkin/?x=1", Agent: ua}, "1.2.3.4", now.Add(time.Second))
+	s.RecordRequest(Request{Kind: "trap", Status: 404, Method: "GET", Path: "/pumpkin/", Agent: "other"}, "5.6.7.8", now)
+	s.Record([]Event{{T: "view", P: "/", S: "a"}}, Client{Site: "cobin.io", IP: "1.2.3.4", Agent: ua, Lang: "en"}, now)
+
+	f, err := s.FindRequests("2026-12-03", "2026-12-03", "trap", "/pumpkin/")
+	if err != nil || f.Requests != 2 || f.Clients != 2 || len(f.Found) != 2 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	f, _ = s.FindRequests("2026-12-03", "2026-12-03", "trapper", ua)
+	if len(f.Found) != 1 {
+		t.Fatalf("%+v", f)
+	}
+	p := f.Found[0]
+	if p.IP != "1.2.3.4" || p.Views != 1 || len(p.Trail) != 2 || p.Match[0] || !p.Match[1] {
+		t.Fatalf("requester %+v", p)
+	}
+	if f, _ = s.FindRequests("2026-12-03", "2026-12-03", "nope", "x"); f.Requests != 0 {
+		t.Fatal("unknown list")
+	}
+}

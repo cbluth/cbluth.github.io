@@ -10,6 +10,7 @@ package api
 //	GET  /api/analytics/requests ?from=&to=  (signed): the request log, errors and probes
 //	GET  /api/analytics/page     ?page=/blog/x/&from=&to=  (signed): one page, for the footer
 //	GET  /api/analytics/find     ?by=click&key=theme&from=&to=  (signed): the visitors behind a count
+//	GET  /api/analytics/requests/find ?by=trap&key=/old/&from=&to=  (signed): the clients behind a count
 //
 // Pages send with navigator.sendBeacon as text/plain, so the Pages copy can send here with
 // no preflight. Dropped: other origins, bots, the admin's own visits, over 30 requests a
@@ -182,6 +183,24 @@ func (s *server) analyticsFind(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.cfg.Analytics.Find(from, to, by, key, bots, r.URL.Query().Get("bots") != "1")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) analyticsFindRequests(w http.ResponseWriter, r *http.Request) {
+	from, to, ok := analyticsRange(w, r)
+	if !ok {
+		return
+	}
+	by, key := r.URL.Query().Get("by"), r.URL.Query().Get("key")
+	if !slices.Contains(analytics.RequestBy, by) {
+		writeError(w, http.StatusBadRequest, "by: one of "+strings.Join(analytics.RequestBy, ", "))
+		return
+	}
+	out, err := s.cfg.Analytics.FindRequests(from, to, by, key)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

@@ -180,59 +180,42 @@ func (s *Store) SummarizeRequests(from, to string) (Requests, error) {
 		out.Dropped = s.reqDropped
 	}
 	s.mu.Unlock()
-	names, _ := filepath.Glob(filepath.Join(s.dir, "requests", "*.ndjson"))
-	sort.Strings(names)
-	for _, n := range names {
-		date := strings.TrimSuffix(filepath.Base(n), ".ndjson")
-		if date < from || date > to {
-			continue
+	err := s.eachRequest(from, to, func(date string, r Request) {
+		d := days[date]
+		if d == nil {
+			d = &RequestDay{Date: date}
+			days[date] = d
 		}
-		f, err := os.Open(n)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		} else if err != nil {
-			return out, err
+		d.Total++
+		out.Total++
+		if !seen[date+r.Client] {
+			seen[date+r.Client] = true
+			out.Clients++
 		}
-		sc := bufio.NewScanner(f)
-		for sc.Scan() {
-			var r Request
-			if json.Unmarshal(sc.Bytes(), &r) != nil {
-				continue
-			}
-			d := days[date]
-			if d == nil {
-				d = &RequestDay{Date: date}
-				days[date] = d
-			}
-			d.Total++
-			out.Total++
-			if !seen[date+r.Client] {
-				seen[date+r.Client] = true
-				out.Clients++
-			}
-			kinds[r.Kind]++
-			statuses[itoa(r.Status)]++
-			path, _, _ := strings.Cut(r.Path, "?")
-			switch r.Kind {
-			case "probe":
-				d.Probes++
-				probes[path]++
-				ips[or(r.IP)]++
-			case "trap":
-				traps[path]++
-				trappers[or(r.Agent)]++
-				ips[or(r.IP)]++
-			case "robots":
-				robots[or(r.Agent)]++
-			}
-			if r.Kind == "not_found" || r.Kind == "error" {
-				paths[path]++
-			}
-			countries[or(r.Country)]++
-			agents[or(r.Agent)]++
-			all = append(all, r)
+		kinds[r.Kind]++
+		statuses[itoa(r.Status)]++
+		path, _, _ := strings.Cut(r.Path, "?")
+		switch r.Kind {
+		case "probe":
+			d.Probes++
+			probes[path]++
+			ips[or(r.IP)]++
+		case "trap":
+			traps[path]++
+			trappers[or(r.Agent)]++
+			ips[or(r.IP)]++
+		case "robots":
+			robots[or(r.Agent)]++
 		}
-		f.Close()
+		if r.Kind == "not_found" || r.Kind == "error" {
+			paths[path]++
+		}
+		countries[or(r.Country)]++
+		agents[or(r.Agent)]++
+		all = append(all, r)
+	})
+	if err != nil {
+		return out, err
 	}
 	for _, d := range days {
 		out.Days = append(out.Days, *d)
@@ -247,6 +230,33 @@ func (s *Store) SummarizeRequests(from, to string) (Requests, error) {
 		out.Recent = []Request{}
 	}
 	return out, nil
+}
+
+// eachRequest calls fn with each logged request of the days from through to, oldest first.
+func (s *Store) eachRequest(from, to string, fn func(date string, r Request)) error {
+	names, _ := filepath.Glob(filepath.Join(s.dir, "requests", "*.ndjson"))
+	sort.Strings(names)
+	for _, n := range names {
+		date := strings.TrimSuffix(filepath.Base(n), ".ndjson")
+		if date < from || date > to {
+			continue
+		}
+		f, err := os.Open(n)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		sc := bufio.NewScanner(f)
+		for sc.Scan() {
+			var r Request
+			if json.Unmarshal(sc.Bytes(), &r) == nil {
+				fn(date, r)
+			}
+		}
+		f.Close()
+	}
+	return nil
 }
 
 func itoa(n int) string {

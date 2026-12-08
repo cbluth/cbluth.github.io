@@ -5,11 +5,12 @@
   import RangePicker from '../../components/RangePicker.svelte';
   import { api } from '../../lib/api';
   import { dateTime } from '../../lib/format';
-  import type { AnalyticsSummary, Count, FindBy, LoggedRequest, RequestSummary } from '../../lib/types';
+  import type { AnalyticsSummary, Count, FindBy, LoggedRequest, RequestBy, RequestSummary } from '../../lib/types';
   import DayChart from './DayChart.svelte';
   import HeatMap from './HeatMap.svelte';
   import { country, flag, language, unknown } from './names';
   import Profiles from './Profiles.svelte';
+  import RequestProfiles from './RequestProfiles.svelte';
   import { errorText, type Say } from './status';
 
   let { say }: { say: Say } = $props();
@@ -22,7 +23,7 @@
   let reqs = $state<RequestSummary | null>(null);
   let kindFilter = $state<string>(''); // the recent list: one kind, or all
   let titles = $state<Record<string, string>>({});
-  let open = $state<{ by: FindBy; key: string; title: string } | null>(null); // whose profiles show
+  let open = $state<{ by: FindBy | RequestBy; key: string; title: string } | null>(null); // whose profiles show
 
 
   async function refresh() {
@@ -81,13 +82,14 @@
   const who = (r: LoggedRequest) => r.ip ?? r.client;
 
   /** Show the visitors behind key in by, or hide them if they show. */
-  function show(by: FindBy, key: string, title: string) {
+  function show(by: FindBy | RequestBy, key: string, title: string) {
     open = open?.by === by && open.key === key ? null : { by, key, title };
   }
   $effect(() => {
     void from;
     void to;
-    if (view !== 'visitors') open = null;
+    void view;
+    open = null;
   });
 
   const pages = $derived((sum?.pages ?? []).map((c) => c.key).filter((p) => !p.startsWith('/#!/admin')));
@@ -98,7 +100,7 @@
   rows: Count[],
   empty = 'none yet',
   label: (key: string) => string = (k) => k,
-  by?: FindBy,
+  by?: FindBy | RequestBy,
 )}
   {@const top = rows[0]?.n ?? 1}
   <section>
@@ -149,12 +151,12 @@
   {:else}
     <div class="tiles">
       <div><span class="big">{reqs.total}</span> logged</div>
-      <div class="warn"><span class="big">{count('probe')}</span> probes</div>
-      <div class="warn"><span class="big">{count('trap')}</span> trap hits</div>
-      <div><span class="big">{count('robots')}</span> robots.txt reads</div>
-      <div><span class="big">{count('not_found')}</span> not found</div>
-      <div><span class="big">{count('error')}</span> server errors</div>
-      <div><span class="big">{count('auth')}</span> refused</div>
+      <button class="tile warn" onclick={() => show('kind', 'probe', kind('probe'))}><span class="big">{count('probe')}</span> probes</button>
+      <button class="tile warn" onclick={() => show('kind', 'trap', kind('trap'))}><span class="big">{count('trap')}</span> trap hits</button>
+      <button class="tile" onclick={() => show('kind', 'robots', kind('robots'))}><span class="big">{count('robots')}</span> robots.txt reads</button>
+      <button class="tile" onclick={() => show('kind', 'not_found', kind('not_found'))}><span class="big">{count('not_found')}</span> not found</button>
+      <button class="tile" onclick={() => show('kind', 'error', kind('error'))}><span class="big">{count('error')}</span> server errors</button>
+      <button class="tile" onclick={() => show('kind', 'auth', kind('auth'))}><span class="big">{count('auth')}</span> refused</button>
       <div><span class="big">{reqs.clients}</span> clients</div>
     </div>
     {#if reqs.dropped}
@@ -168,17 +170,29 @@
       days={(reqs.days ?? []).map((d) => ({ date: d.date, views: d.total, visitors: d.probes }))}
     />
 
+    {#if open}
+      <RequestProfiles
+        {...open}
+        by={open.by as RequestBy}
+        {from}
+        to={reqs.to}
+        {say}
+        onclose={() => (open = null)}
+        onclient={(c) => show('client', c, 'Client ' + c)}
+      />
+    {/if}
+
     <div class="grid">
-      {@render list('Kinds', reqs.kinds, 'nothing logged', kind)}
-      {@render list('Probed paths', reqs.probes, 'no probes')}
-      {@render list('Probing addresses', reqs.ips, 'no probes', unknown)}
-      {@render list('Trap paths', reqs.traps ?? [], 'none: set them in Settings')}
-      {@render list('Trapped user agents', reqs.trappers ?? [], 'none')}
-      {@render list('Read robots.txt', reqs.robots ?? [], 'none')}
-      {@render list('Not found and errors', reqs.paths, 'none')}
-      {@render list('Statuses', reqs.statuses, 'none')}
-      {@render list('Countries', reqs.countries, 'none', country)}
-      {@render list('User agents', reqs.agents, 'none', unknown)}
+      {@render list('Kinds', reqs.kinds, 'nothing logged', kind, 'kind')}
+      {@render list('Probed paths', reqs.probes, 'no probes', undefined, 'probe')}
+      {@render list('Probing addresses', reqs.ips, 'no probes', unknown, 'ip')}
+      {@render list('Trap paths', reqs.traps ?? [], 'none: set them in Settings', undefined, 'trap')}
+      {@render list('Trapped user agents', reqs.trappers ?? [], 'none', undefined, 'trapper')}
+      {@render list('Read robots.txt', reqs.robots ?? [], 'none', undefined, 'robots')}
+      {@render list('Not found and errors', reqs.paths, 'none', undefined, 'path')}
+      {@render list('Statuses', reqs.statuses, 'none', undefined, 'status')}
+      {@render list('Countries', reqs.countries, 'none', country, 'country')}
+      {@render list('User agents', reqs.agents, 'none', unknown, 'agent')}
     </div>
 
     <section>
@@ -198,7 +212,9 @@
               <td data-label="Status" title={kind(r.kind)}>{r.status}</td>
               <td data-label="Request" class="path" title={r.agent ?? ''}><span class="muted">{r.method}</span> {r.path}</td>
               <td data-label="From" title={r.ip ? 'IP address (kept for probes and traps)' : 'client (changes daily)'}
-                >{r.c ? flag(r.c) : ''}<code>{who(r)}</code></td
+                >{r.c ? flag(r.c) : ''}<button class="who" onclick={() => show('client', r.client, 'Client ' + who(r))}
+                  ><code>{who(r)}</code></button
+                ></td
               >
             </tr>
           {:else}
@@ -240,7 +256,7 @@
   </div>
 
   {#if open}
-    <Profiles {...open} {from} to={sum.to} {titles} {bots} {say} onclose={() => (open = null)} />
+    <Profiles {...open} by={open.by as FindBy} {from} to={sum.to} {titles} {bots} {say} onclose={() => (open = null)} />
   {/if}
 
   <section>
@@ -303,7 +319,8 @@
     gap: 0.75rem;
     margin-bottom: 1.25rem;
   }
-  .tiles div {
+  .tiles div,
+  .tiles .tile {
     background: var(--bg2);
     border-radius: var(--radius);
     padding: 0.6rem 0.8rem;
@@ -333,6 +350,27 @@
     letter-spacing: 0.08em;
     color: var(--muted);
     margin: 0 0 0.5rem;
+  }
+  .tiles .tile {
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .tiles .tile:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  }
+  button.who {
+    font: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    cursor: pointer;
+  }
+  button.who:hover code {
+    text-decoration: underline dotted;
   }
   .tiles .warn .big {
     color: var(--accent);

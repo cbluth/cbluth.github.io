@@ -242,6 +242,42 @@ export interface Found {
   profiles: Profile[]; // newest first, at most 100
 }
 
+/** A list of the request log GET /api/analytics/requests/find takes. */
+export type RequestBy =
+  | 'kind'
+  | 'probe'
+  | 'ip'
+  | 'trap'
+  | 'trapper'
+  | 'robots'
+  | 'path'
+  | 'status'
+  | 'country'
+  | 'agent'
+  | 'client';
+
+/** One client's day behind a count of the request log. */
+export interface Requester {
+  at: number;
+  matches: number;
+  client: string;
+  ip?: string;
+  c?: string;
+  agent?: string;
+  views: number; // pages it viewed that day
+  trail: LoggedRequest[];
+  match: boolean[];
+}
+
+/** GET /api/analytics/requests/find */
+export interface FoundRequests {
+  by: RequestBy;
+  key: string;
+  requests: number;
+  clients: number;
+  requesters: Requester[]; // newest first, at most 100
+}
+
 /** GET /api/analytics/heat: clicks binned to 1% of the width and 10px of height. */
 export interface Heat {
   page: string;
