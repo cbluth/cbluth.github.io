@@ -2,6 +2,7 @@
   // What visitors did (pkg/analytics): totals, views per day, top lists, and a heat map; and
   // the request log: errors, and requests that look like attacks (probes).
   import Button from '../../components/Button.svelte';
+  import RangePicker from '../../components/RangePicker.svelte';
   import { api } from '../../lib/api';
   import { dateTime } from '../../lib/format';
   import type { AnalyticsSummary, Count, FindBy, LoggedRequest, RequestSummary } from '../../lib/types';
@@ -13,8 +14,8 @@
 
   let { say }: { say: Say } = $props();
 
-  const RANGES = [7, 30, 90];
-  let days = $state(30);
+  let from = $state('');
+  let to = $state('');
   let sum = $state<AnalyticsSummary | null>(null);
   let view = $state<'visitors' | 'requests'>('visitors');
   let bots = $state(false); // likely bots counted too
@@ -23,13 +24,12 @@
   let titles = $state<Record<string, string>>({});
   let open = $state<{ by: FindBy; key: string; title: string } | null>(null); // whose profiles show
 
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const from = $derived(iso(new Date(Date.now() - (days - 1) * 864e5)));
 
   async function refresh() {
+    if (!from) return; // the picker sets it
     try {
-      if (view === 'visitors') sum = await api.analytics.summary(from, undefined, undefined, bots);
-      else reqs = await api.analytics.requests(from);
+      if (view === 'visitors') sum = await api.analytics.summary(from, to, undefined, bots);
+      else reqs = await api.analytics.requests(from, to);
     } catch (e) {
       say('Analytics: ' + errorText(e));
     }
@@ -86,6 +86,7 @@
   }
   $effect(() => {
     void from;
+    void to;
     if (view !== 'visitors') open = null;
   });
 
@@ -125,11 +126,7 @@
 {/snippet}
 
 <div class="toolbar">
-  <span role="group" aria-label="Range" class="range">
-    {#each RANGES as r (r)}
-      <Button small onclick={() => (days = r)} aria-pressed={days === r}>{r} days</Button>
-    {/each}
-  </span>
+  <RangePicker bind:from bind:to />
   <span role="group" aria-label="View" class="range">
     <Button small onclick={() => (view = 'visitors')} aria-pressed={view === 'visitors'}>Visitors</Button>
     <Button small onclick={() => (view = 'requests')} aria-pressed={view === 'requests'}>Requests</Button>
